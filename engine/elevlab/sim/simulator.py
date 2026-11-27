@@ -92,6 +92,7 @@ class Simulator:
         self.group_leader: dict[int, int] = {}            # group id -> leader passenger id
         self.followers: dict[int, list[Passenger]] = {}   # leader id -> followers waiting for them
         self.stranded = 0
+        self.max_fast_forward_tick: int | None = None      # live mode: never jump past this tick
 
         wing_ids = {w.id for w in building.wings}
         unknown = set(scenario.call_mode_override) - wing_ids
@@ -130,15 +131,21 @@ class Simulator:
     def t(self) -> float:
         return self.tick * self.dt
 
+    def finished(self) -> bool:
+        """True once the window and drain time are over, or everyone has been delivered after the window."""
+        sc = self.scenario
+        if self.t >= sc.duration_s + sc.drain_s - EPS:
+            return True
+        return self.t >= sc.duration_s and self.next_trip >= len(self.trips) and self._everyone_done()
+
     def run(self) -> RunResult:
         wall0 = time.perf_counter()
-        sc = self.scenario
-        hard_end = sc.duration_s + sc.drain_s
-        while self.t < hard_end - EPS:
-            if self.t >= sc.duration_s and self.next_trip >= len(self.trips) and self._everyone_done():
-                break
+        while not self.finished():
             self.step()
-        return self._result(time.perf_counter() - wall0)
+        return self.result(time.perf_counter() - wall0)
+
+    def result(self, wall_time_s: float = 0.0) -> RunResult:
+        return self._result(wall_time_s)
 
     def step(self):
         t = self.t
@@ -162,6 +169,46 @@ class Simulator:
         self.call_modes[wing] = mode
         self.rec.emit(self.t, "mode_changed", wing=wing, mode=mode)
         self._apply(self._call("on_mode_changed", wing, mode, self.state))
+
+    # -------- live interventions (recorded as events, so a replay reproduces them exactly)
+    def take_out_of_service(self, car_id: str):
+        if car_id not in self.cars:
+            raise ConfigError(f"unknown elevator {car_id!r}")
+        self.rec.emit(self.t, "intervention", what="car_out", car=car_id)
+        self._take_out_of_service(self.cars[car_id], self.t)
+
+    def return_to_service(self, car_id: str):
+        if car_id not in self.cars:
+            raise ConfigError(f"unknown elevator {car_id!r}")
+        self.rec.emit(self.t, "intervention", what="car_back", car=car_id)
+        self._return_to_service(self.cars[car_id], self.t)
+
+    def inject_crowd(self, n: int, origin: int, destination: int | None = None) -> int:
+        """`n` people appear now at `origin` (destination: given, or random by floor population).
+        Returns how many could be routed."""
+        if not self.building.lowest <= origin <= self.building.highest:
+            raise ConfigError(f"floor {origin} is outside the building")
+        self.rec.emit(self.t, "intervention", what="crowd", n=int(n), origin=origin, dest=destination)
+        rng = self.runtime_rng
+        floors = [f for f in self.building.floor_numbers if f != origin and self.building.floors[f].population > 0]
+        weights = np.array([self.building.floors[f].population for f in floors], dtype=float)
+        from ..traffic.generator import Trip
+        made = 0
+        new = []
+        for _ in range(int(n)):
+            d = destination
+            if d is None:
+                if not floors:
+                    break
+                d = int(floors[int(rng.choice(len(floors), p=weights / weights.sum()))])
+            wing = self.wing_chooser.choose(origin, d, rng)
+            if wing is None or d == origin:
+                self.unroutable += 1
+                continue
+            new.append(Trip(self.t, origin, d, wing, 1.0, False, "0", None, "crowd"))
+            made += 1
+        self.trips[self.next_trip:self.next_trip] = new      # they spawn on the next step
+        return made
 
     def waiting_keypad(self) -> list[Passenger]:
         return [p for lst in self.waiting.values() for p in lst if p.mode == KEYPAD]
@@ -733,6 +780,8 @@ class Simulator:
         if self.next_event < len(self.service_events):
             target = min(target, self.service_events[self.next_event][0])
         tick = math.ceil(target / self.dt - EPS)
+        if self.max_fast_forward_tick is not None:
+            tick = min(tick, self.max_fast_forward_tick)
         if tick > self.tick:
             self.tick = tick
 

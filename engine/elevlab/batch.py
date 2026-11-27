@@ -61,7 +61,8 @@ def profiles_hash(building, scenario, profile_dirs=()):
 
 
 def summarize_batch(results: list[dict], building, scenario, *, algorithm_name: str, algorithm_hash: str,
-                    score_profile, seed: int, profiles_hash_value, wall_time_s: float) -> dict:
+                    score_profile, seed: int, profiles_hash_value, wall_time_s: float,
+                    extra_identity: dict | None = None) -> dict:
     """Score each replication and summarise. Used by the CLI and by the browser (same output)."""
     profile = score_profile if hasattr(score_profile, "score") else load_score_profile(score_profile)
     results = sorted(results, key=lambda r: r["replication"])
@@ -77,6 +78,7 @@ def summarize_batch(results: list[dict], building, scenario, *, algorithm_name: 
         "engine_version": ENGINE_VERSION, "building_hash": building.config_hash,
         "scenario_hash": scenario.config_hash, "algorithm_hash": algorithm_hash,
         "profiles_hash": profiles_hash_value, "seed": seed, "replications": len(runs),
+        **(extra_identity or {}),
     }
     return {
         "run_id": stable_hash(identity)[:16],

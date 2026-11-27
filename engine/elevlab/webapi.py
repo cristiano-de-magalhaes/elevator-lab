@@ -139,3 +139,64 @@ def compare_batches(batches_json) -> str:
         return _ok(comparison=compare(_data(batches_json)))
     except Exception as e:
         return _fail(e)
+
+
+# ---------------------------------------------------------------------------- live mode / replays
+_LIVE: dict = {}
+
+
+def live_start(building_src, scenario_src, algorithm_source, algorithm_name, replication=0, seed=None,
+               interventions_json="[]", until_tick=0) -> str:
+    """Start (or restart) the live session of this worker and run silently to `until_tick`."""
+    try:
+        from .live import LiveSession
+        b = building_from_dict(_data(building_src))
+        s = scenario_from_dict(_data(scenario_src))
+        algo = load_controller_from_source(algorithm_source, algorithm_name or "algorithm.py")
+        profiles = load_profiles(inline=b.inline_profiles) if s.model == "population" else None
+        sim = Simulator(b, s, algo.controller, seed=None if seed is None else int(seed),
+                        replication=int(replication), profiles=profiles, keep_events=True,
+                        algorithm_name=algo.name, algorithm_hash=algo.code_hash)
+        session = LiveSession(sim, _data(interventions_json) or [])
+        session.run_to_tick(int(until_tick))
+        _LIVE.clear()
+        _LIVE.update(session=session, building=b, scenario=s, algo=algo)
+        return _ok(layout=session.layout(), kpis=session.kpis(), frame=session.frame())
+    except Exception as e:
+        return _fail(e)
+
+
+def live_advance(until_t, every_ticks=2, max_frames=4000) -> str:
+    try:
+        session = _LIVE.get("session")
+        if session is None:
+            raise ConfigError("no live session: start one first")
+        return _ok(**session.advance(float(until_t), int(every_ticks), int(max_frames)))
+    except Exception as e:
+        return _fail(e)
+
+
+def live_result(score_profile=None) -> str:
+    """Finish the day (silently) and score it like a one-day batch; includes the interventions."""
+    try:
+        from .batch import profiles_hash, summarize_batch
+        from .util import stable_hash
+        session = _LIVE.get("session")
+        if session is None:
+            raise ConfigError("no live session: start one first")
+        r = session.finish()
+        b, s = _LIVE["building"], _LIVE["scenario"]
+        prof = _score_profile(score_profile or s.score_profile)
+        one = {"replication": session.sim.replication, "metrics": r.metrics, "event_hash": r.event_hash,
+               "warnings": r.warnings}
+        out = summarize_batch([one], b, s, algorithm_name=r.algorithm_name, algorithm_hash=r.algorithm_hash,
+                              score_profile=prof, seed=r.seed, profiles_hash_value=profiles_hash(b, s),
+                              wall_time_s=r.wall_time_s,
+                              extra_identity={"replication": session.sim.replication,
+                                              "interventions_hash": stable_hash(session.interventions)})
+        out["interventions"] = session.interventions
+        out["traffic_info"] = r.traffic_info
+        return _ok(batch=out)
+    except Exception as e:
+        return _fail(e)
+

@@ -224,3 +224,30 @@ details summary { cursor: pointer; color: var(--text-2); }
   .hero .big { font-size: 32px; }
   .batchbar { top: 0; position: static; }
 }
+
+/* live */
+.live-controls { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; position: sticky; top: 52px; z-index: 6; }
+.live-controls .row + .row { margin-top: 6px; }
+.live-controls .clock { font-size: 18px; font-weight: 700; min-width: 86px; font-variant-numeric: tabular-nums; }
+.live-controls .timeline { flex: 1; min-width: 160px; accent-color: var(--accent); }
+.live-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start; }
+.live-stage { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px; min-width: 0; }
+.canvas-wrap { overflow-x: auto; }
+.building-canvas { display: block; cursor: pointer; }
+.live-side .card { padding: 12px; margin-bottom: 12px; }
+.live-side h2 { font-size: 14px; }
+.live-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; max-width: 200px; }
+.keypad .key { border: 1px solid var(--border-strong); border-radius: 6px; text-align: center; padding: 4px 0; font: 13px var(--mono); background: var(--surface-2); }
+.keypad .key.wide { grid-column: span 3; font-family: var(--sans); font-size: 12px; }
+.keypad .key.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+.updown { display: flex; gap: 8px; font-size: 22px; margin: 6px 0; }
+.updown span { width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--border-strong); display: flex; align-items: center; justify-content: center; color: var(--text-3); }
+.updown span.lit { border-color: var(--warning); color: var(--warning-ink); background: var(--warning-soft); }
+ul.log { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+ul.log li { padding: 3px 0; border-bottom: 1px solid var(--grid); }
+ul.log li.you { font-weight: 600; }
+@media (max-width: 900px) {
+  .live-grid { grid-template-columns: 1fr; }
+  .live-controls { top: 0; position: static; }
+}

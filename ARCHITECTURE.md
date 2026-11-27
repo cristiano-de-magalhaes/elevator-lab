@@ -436,7 +436,7 @@ interventions stores its event list.
 | 1 ✅ | Engine core + CLI: floors incl. basements, wings, served floors, up/down + keypad + hybrid modes, special codes, random wing choice, nearest-car and round-robin baselines, raw metrics | `elevlab run` prints KPIs; determinism test passes |
 | 2 ✅ | Population + usage profiles + Monte Carlo generator + wing choice + breakdowns + score profiles | 50 replications, mean/CI reported in the CLI |
 | 3 ✅ | Web app shell on GitHub Pages: Pyodide worker pool, building editor (batch floors), local storage | Build a building in the browser, run a batch there |
-| 4 | Live mode + replay visualizer + keypad view + interventions | Watch and steer a run |
+| 4 ✅ | Live mode + replay visualizer + keypad view + interventions | Watch and steer a run |
 | 5 | Algorithm editor/upload/versioning + compare/leaderboard + re-scoring | Two algorithms ranked on a named scenario |
 | 6 | Shared storage (Supabase) + export/import | Another person sees your scenario and scores |
 | 7 | Extras: restricted floors, sky lobbies, freight elevators, parameter sweeps | — |
@@ -518,3 +518,27 @@ interventions stores its event list.
   about them, and results show how many trips per day were skipped. On the test building that was
   ~350 trips/day, about 1 in 5, which made its score look much better than it is. Transfers
   (sky lobbies) are the fix: phase 7, or earlier if zoned buildings matter to you.
+
+## 17. Phase 4 notes (live mode and replays, as built)
+
+- **One mechanism for both:** a live session is (building, scenario, algorithm, seed, day,
+  interventions). The engine (`elevlab/live.py`) simulates ahead of the playback head in chunks and
+  sends compact frames every 0.5 s of simulated time; the page plays them at ×1–×200 and
+  interpolates car positions. A replay is a session without interventions: day *i* in Live is
+  exactly day *i* of a batch (same event hash).
+- **Interventions:** switch a wing's call mode, take an elevator out of service / back, send a
+  crowd (N people at a floor, to a given or random floor). They apply at an exact tick and are
+  recorded as events. To apply one at the moment you're watching, the page restarts the session
+  with the new intervention list and re-simulates silently up to that tick (1.5–2 s in the browser
+  for a 07:30–08:45 morning). History up to that moment is identical, and the saved run replays
+  exactly. Checked: a day steered in the browser (B2 out + crowd of 40 at 08:45) has the same run id,
+  score and event hash when run by the CPython engine.
+- **Fast-forward rule:** only interventions may stop the engine from skipping quiet time. Stopping at
+  viewing-chunk boundaries would call the algorithm on extra ticks, and a replay could drift from
+  the batch day for algorithms that use time or randomness.
+- **View:** canvas building view (wings, shafts, cars with load / doors / direction / out of
+  service, people waiting up/down per hall with long waits in orange, people typing); a keypad panel
+  per hall showing the latest entries and keys; an event log; live KPIs. Click any bar of a batch
+  result (or "Watch the worst day") to open that day.
+- **Saved live runs** keep their interventions and can be replayed from the result page.
+- **Not yet:** removing an intervention (start the day again instead); stopping a crowd mid-way.

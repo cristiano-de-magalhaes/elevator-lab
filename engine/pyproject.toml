@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "elevlab"
-version = "0.3.0"
+version = "0.4.0"
 description = "Elevator Lab simulation engine: buildings, elevators, Monte Carlo traffic and pluggable Python dispatch algorithms."
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.26", "pyyaml>=6.0"]

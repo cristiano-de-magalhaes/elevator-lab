@@ -7,6 +7,7 @@ import { renderAlgorithm, renderScenario } from "./pages/textdoc";
 import { renderBuilding } from "./pages/building";
 import { renderHome } from "./pages/home";
 import { renderRun } from "./pages/run";
+import { renderLive } from "./pages/live";
 import { renderResult } from "./pages/result";
 
 const app = document.getElementById("app")!;
@@ -14,6 +15,7 @@ const chip = h("span", { class: "engine-chip" }, h("span", { class: "dot busy" }
 const nav = h("nav", null,
   h("a", { href: "#/" }, "Library"),
   h("a", { href: "#/run" }, "Run"),
+  h("a", { href: "#/live" }, "Live"),
 );
 const main = h("main");
 app.append(
@@ -54,6 +56,7 @@ async function route() {
     else if (page === "scenario") await renderScenario(main, id);
     else if (page === "algorithm") await renderAlgorithm(main, id);
     else if (page === "run") await renderRun(main, new URLSearchParams(query));
+    else if (page === "live") await renderLive(main, new URLSearchParams(query));
     else if (page === "result") await renderResult(main, id);
     else await renderHome(main);
   } catch (e: any) {

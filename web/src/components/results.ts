@@ -25,7 +25,7 @@ function ci(sm: any, unit: string) {
   return `${val(sm.ci_low, unit)} – ${val(sm.ci_high, unit)}`;
 }
 
-export function batchView(b: any, opts: { title?: string } = {}) {
+export function batchView(b: any, opts: { title?: string; replay?: (replication: number) => string } = {}) {
   const s = b.score;
   const m = b.metrics;
   const runs: any[] = b.runs;
@@ -51,12 +51,16 @@ export function batchView(b: any, opts: { title?: string } = {}) {
       h("h3", null, "Score per simulated day"),
       replicationBars(runs.map((r) => r.score), {
         mean: s.mean, label: "Score per replication", domain: [0, 100],
+        onClick: opts.replay ? (i) => { location.hash = opts.replay!(runs[i].replication); } : undefined,
         tooltip: (i) => [`Day ${runs[i].replication}: score ${fmt(runs[i].score, 1)}`,
           `wait avg ${val(runs[i].metrics.wait_avg, "s")} · p95 ${val(runs[i].metrics.wait_p95, "s")}`,
-          `${runs[i].metrics.passengers} passengers${runs[i].metrics.breakdowns ? ` · ${runs[i].metrics.breakdowns} breakdown(s)` : ""}`],
+          `${runs[i].metrics.passengers} passengers${runs[i].metrics.breakdowns ? ` · ${runs[i].metrics.breakdowns} breakdown(s)` : ""}`,
+          ...(opts.replay ? ["Click to watch this day"] : [])],
       }),
       h("p", { class: "small muted" }, `Best day ${b.best_replication}, worst day ${b.worst_replication}. `,
-        "Re-run one day in the terminal: ", h("code", null, `elevlab run … --replication ${b.worst_replication}`))) : null,
+        opts.replay ? [h("a", { href: opts.replay(b.worst_replication) }, "Watch the worst day"), " · ",
+                       h("a", { href: opts.replay(b.best_replication) }, "the best day"), " · or click any bar. "] : "",
+        "In the terminal: ", h("code", null, `elevlab run … --replication ${b.worst_replication}`))) : null,
     h("div", { class: "grid2", style: "margin-top:12px" },
       h("div", { class: "table-wrap" }, h("table", null,
         h("thead", null, h("tr", null, h("th", null, "Metric"), h("th", { class: "num" }, "Mean"), h("th", { class: "num" }, "95% CI"),

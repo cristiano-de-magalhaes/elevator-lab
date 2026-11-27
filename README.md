@@ -3,9 +3,9 @@
 Simulate buildings with elevators, stress them with reproducible Monte Carlo traffic, and compare
 dispatch algorithms written in Python. Design: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**Status: phase 3 — web app.** Build buildings, edit scenarios and algorithms, and run Monte Carlo
-batches and comparisons **in the browser** (the Python engine runs there through Pyodide), plus the
-same engine on the command line. Live mode and replays come in phase 4.
+**Status: phase 4 — live mode.** Build buildings, edit scenarios and algorithms, run Monte Carlo
+batches and comparisons, and **watch and steer** any simulated day, all in the browser (the
+Python engine runs there through Pyodide), plus the same engine on the command line.
 
 ## Web app
 
@@ -27,6 +27,9 @@ Settings → Pages → Source: **GitHub Actions**.
 - **Run:** pick a building, a scenario and one or more algorithms, the number of days and workers.
   One algorithm gives a batch result; several give a ranked, paired comparison. Results are
   saved and identical to `elevlab batch` / `elevlab compare` on the same inputs (same run id).
+- **Live:** watch one day (play, pause, ×1–×200, scrub), see cars, queues and each hall's keypad,
+  and steer it: switch call modes, take elevators out of service, send a crowd. Click any day in a
+  batch result to watch it. Saved live runs replay with their interventions.
 - The first run downloads Pyodide (~15 MB) from the jsDelivr CDN; the browser caches it.
 
 ## Quick start
