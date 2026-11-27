@@ -1,3 +1,6 @@
+# Score: 0-100, higher is better (penalties can push it below 0).
+# Each metric: 100 points at `target`, 0 at `worst`, linear in between. Here all
+# metrics are 'lower is better' (target < worst). Weights say how much each counts.
 name: energy_saver
 description: Fewer metres and starts, as long as waits stay acceptable.
 metrics:

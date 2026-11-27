@@ -2,6 +2,7 @@
 // settings, usage profiles, seed and engine) simulated the same days, so its algorithms can be
 // ranked day by day. Re-scored with any score profile on the fly.
 import { intervalChart } from "../components/charts";
+import { scoreExplainer } from "../components/results";
 import { fill, fmt, h, icon } from "../dom";
 import { editorEngine } from "../engine/pool";
 import { get, hashLabels, list } from "../storage/repo";
@@ -76,13 +77,18 @@ async function renderBoard(root: HTMLElement, bid: string, entries: Entry[], par
         board.conflicts ? h("div", { class: "msg error" }, icon("error"), `${board.conflicts} day(s) disagreed between results of the same version (shouldn't happen).`) : null,
         h("p", { class: "muted small" }, `Ranked on the ${board.common_days} simulated days every entry has · score profile ${board.score_profile}. `,
           "“vs leader” is paired: the same days, compared one by one."),
+        h("p", { class: "small" }, h("b", null, "Higher score is better"), " (0–100; penalties can push it below 0). ",
+          "“vs leader” is how many points below the leader each version scores on the same days (always 0 or negative here); ",
+          "“Better days” counts the days it beat the leader. For waiting times, lower is better."),
+        scoreExplainer(board.score_profile),
         intervalChart(board.rows.map((r: any) => ({ label: name(r), mean: r.score.mean, lo: r.score.ci_low, hi: r.score.ci_high,
           note: r.vs_leader ? `vs ${name(leader)}: ${fmt(r.vs_leader.mean, 1)} (${r.vs_leader.wins}/${r.vs_leader.n} better days)` : "leader" })),
-          "Score by algorithm version"),
+          "Score by algorithm version", "score → higher is better"),
         h("div", { class: "table-wrap" }, h("table", null,
           h("thead", null, h("tr", null, h("th", null, "#"), h("th", null, "Algorithm version"), h("th", { class: "num" }, "Days"),
-            h("th", { class: "num" }, "Score"), h("th", { class: "num" }, "95% CI"), h("th", { class: "num" }, "vs leader"),
-            h("th", { class: "num" }, "Better days"), h("th", { class: "num" }, "Avg wait"), h("th", { class: "num" }, "95% wait"), h("th"))),
+            h("th", { class: "num" }, "Score ↑"), h("th", { class: "num" }, "95% CI"), h("th", { class: "num" }, "vs leader"),
+            h("th", { class: "num" }, "Better days"), h("th", { class: "num", title: "lower is better" }, "Avg wait ↓"),
+            h("th", { class: "num", title: "lower is better" }, "95% wait ↓"), h("th"))),
           h("tbody", null, board.rows.map((r: any, i: number) => {
             const d = r.vs_leader;
             const algoId = ids.get(r.algorithm_hash);

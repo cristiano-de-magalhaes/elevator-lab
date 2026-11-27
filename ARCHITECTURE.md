@@ -388,7 +388,10 @@ penalties:
 custom_python: null       # optional: score(metrics) -> float, for rules the form can't express
 ```
 
-- Each metric maps linearly from `target` (100) to `worst` (0) and is combined by weight.
+- **The score goes from 0 to 100 and higher is better** (penalties can take it below 0).
+- Each metric maps linearly from `target` (100) to `worst` (0) and is combined by weight. For
+  "lower is better" metrics (waits, times, distance, refusals) `target < worst`; for "higher is
+  better" ones `target > worst`. The web app labels every metric with its direction.
 - Results: **mean, standard deviation, 95% confidence interval** over replications, plus boxplots.
 - Because raw metrics are kept, any stored run can be **re-scored** with another score profile.
 

@@ -105,8 +105,12 @@ Example scenarios:
   day to simulate.
 - Make your own profile by copying a built-in one into a folder and passing `--profiles DIR`, or
   define it inline under `profiles:` in the building file.
-- A **score profile** turns metrics into points: each metric scores 100 at `target` and 0 at
-  `worst`, combined by weight, minus penalties (e.g. per person never delivered).
+- A **score profile** turns metrics into one score from 0 to 100, and **higher is better**. Each
+  metric scores 100 points at its `target` and 0 at its `worst` value, in a straight line between;
+  the points are combined by weight, then penalties are subtracted (e.g. per person never
+  delivered), so a very bad day can score below 0. For waiting times, travel times, distance and
+  most other metrics **lower is better**, so their target is the small value. When comparing,
+  a negative difference means worse than the baseline or leader.
 
 ## Writing an algorithm
 

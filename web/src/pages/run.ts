@@ -125,7 +125,7 @@ export async function renderRun(root: HTMLElement, params: URLSearchParams) {
         h("label", { class: "field" }, "Scenario", sSel),
         h("label", { class: "field" }, "Days (replications)", reps),
         h("label", { class: "field" }, "Seed", seed),
-        h("label", { class: "field" }, "Score profile", score),
+        h("label", { class: "field", title: "How metrics become one number from 0 to 100. Higher is better." }, "Score profile (0–100, higher is better)", score),
         h("label", { class: "field" }, `Workers (of ${cores} cores)`, workers)),
       h("h3", { style: "margin-top:14px" }, "Algorithms"),
       h("p", { class: "small muted" }, "Pick two or more to compare them on the same days. The first one ticked is the baseline."),

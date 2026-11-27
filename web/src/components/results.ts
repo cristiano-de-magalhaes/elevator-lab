@@ -13,6 +13,33 @@ const ROWS: [string, string, "s" | "pct" | "m" | ""][] = [
   ["keypad_cancels", "Keypad cancels", ""], ["rejected_commands", "Rejected commands", ""],
 ];
 
+// Which way is good, per metric (shown next to every metric)
+const HIGHER_IS_BETTER = new Set(["served"]);
+const NEUTRAL = new Set(["passengers"]);
+export function better(metric: string): string {
+  if (NEUTRAL.has(metric)) return "";
+  return HIGHER_IS_BETTER.has(metric) ? "↑ higher is better" : "↓ lower is better";
+}
+
+/** Plain-language explanation of how a score is made, shown next to results. */
+export function scoreExplainer(profileName: string, parts?: string[]) {
+  return h("details", { class: "explainer" },
+    h("summary", null, "How the score works"),
+    h("ul", { class: "small" },
+      h("li", null, h("b", null, "Higher is better. "), "100 means every metric is at (or better than) its target; 0 means every metric is at its worst value or beyond."),
+      h("li", null, "Each metric of the score profile gets 0–100 points: 100 at the ", h("i", null, "target"), " value, 0 at the ",
+        h("i", null, "worst"), " value, in a straight line between them. For waiting times, distance and the like, ",
+        h("b", null, "lower values are better"), ", so their target is the low value."),
+      h("li", null, "The points are combined with the profile's weights, then ", h("b", null, "penalties"),
+        " are subtracted (for example per person never delivered). That's why a very bad day can score ", h("b", null, "below 0"), "."),
+      h("li", null, `This result uses the score profile `, h("b", null, profileName),
+        parts?.length ? [` (metrics: ${parts.join(", ")})`] : "",
+        ". Open it under Library → Score profiles to see its targets and weights, or re-score with another profile."),
+      h("li", null, "Score differences between algorithms are compared on the same days: a ", h("b", null, "positive"),
+        " difference means better than the reference, a ", h("b", null, "negative"), " one means worse."),
+    ));
+}
+
 function val(v: number | null | undefined, unit: string) {
   if (v === null || v === undefined) return "–";
   if (unit === "pct") return pct(v);
@@ -37,10 +64,13 @@ export function batchView(b: any, opts: { title?: string; replay?: (replication:
     h("div", { class: "hero" },
       h("div", null, h("div", { class: "label" }, `Score · ${b.score_profile}`),
         h("div", { class: "big" }, fmt(s.mean, 1)),
+        h("div", { class: "small" }, h("b", null, "0–100 · higher is better")),
         h("div", { class: "small muted" }, s.ci_low !== null ? `95% CI ${fmt(s.ci_low, 1)} – ${fmt(s.ci_high, 1)} · sd ${fmt(s.sd, 1)}` : "single day")),
       ...[["wait_avg", "Average wait", "s"], ["wait_p95", "95% wait", "s"], ["ttd_avg", "Time to destination", "s"], ["unserved", "Not delivered", ""]].map(([k, label, u]) =>
-        h("div", { class: "kpi" }, h("div", { class: "label" }, label), h("div", { class: "v" }, val(m[k]?.mean, u)))),
+        h("div", { class: "kpi" }, h("div", { class: "label" }, label), h("div", { class: "v" }, val(m[k]?.mean, u)),
+          h("div", { class: "small muted" }, better(k)))),
     ),
+    scoreExplainer(b.score_profile, Object.keys(b.score_parts ?? {})),
     h("p", { class: "small muted" },
       `${b.replications} simulated days · ${b.building} · ${b.scenario} · ${b.algorithm}`,
       info?.people ? ` · about ${info.people.toLocaleString()} people per day` : ""),
@@ -48,7 +78,7 @@ export function batchView(b: any, opts: { title?: string; replay?: (replication:
       " because no single elevator connects their floors. They are not in the score. Transfers between elevators aren't simulated yet.")) : null,
     b.warnings?.length ? b.warnings.map((w: string) => h("div", { class: "msg warn" }, icon("warn"), h("span", null, h("b", null, "Warning: "), w))) : null,
     runs.length > 1 ? h("div", null,
-      h("h3", null, "Score per simulated day"),
+      h("h3", null, "Score per simulated day ", h("span", { class: "muted small" }, "(higher is better)")),
       replicationBars(runs.map((r) => r.score), {
         mean: s.mean, label: "Score per replication", domain: [0, 100],
         onClick: opts.replay ? (i) => { location.hash = opts.replay!(runs[i].replication); } : undefined,
@@ -62,14 +92,15 @@ export function batchView(b: any, opts: { title?: string; replay?: (replication:
                        h("a", { href: opts.replay(b.best_replication) }, "the best day"), " · or click any bar. "] : "",
         "In the terminal: ", h("code", null, `elevlab run … --replication ${b.worst_replication}`))) : null,
     h("div", { class: "grid2", style: "margin-top:12px" },
-      h("div", { class: "table-wrap" }, h("table", null,
-        h("thead", null, h("tr", null, h("th", null, "Metric"), h("th", { class: "num" }, "Mean"), h("th", { class: "num" }, "95% CI"),
+      h("div", { class: "table-wrap" }, h("table", { class: "metrics-table" },
+        h("thead", null, h("tr", null, h("th", null, "Metric"), h("th", null, "Better"), h("th", { class: "num" }, "Mean"), h("th", { class: "num" }, "95% CI"),
           h("th", { class: "num" }, "Min"), h("th", { class: "num" }, "Max"))),
         h("tbody", null, metricRows.map(([k, label, u]) => h("tr", null, h("td", null, label),
+          h("td", { class: "small muted", style: "white-space:nowrap" }, better(k).replace(" is better", "")),
           h("td", { class: "num" }, val(m[k].mean, u)), h("td", { class: "num small muted" }, ci(m[k], u)),
           h("td", { class: "num" }, val(m[k].min, u)), h("td", { class: "num" }, val(m[k].max, u))))))),
       h("div", null,
-        h("table", null, h("thead", null, h("tr", null, h("th", null, "Score part"), h("th", { class: "num" }, "Points (0–100)"))),
+        h("table", null, h("thead", null, h("tr", null, h("th", null, "Score part"), h("th", { class: "num" }, "Points (0–100, higher is better)"))),
           h("tbody", null, Object.entries(b.score_parts).map(([k, v]: [string, any]) =>
             h("tr", null, h("td", { class: "mono small" }, k), h("td", { class: "num" }, fmt(v.mean, 0)))))),
         h("details", { style: "margin-top:12px" }, h("summary", null, "Run identity"),
@@ -94,11 +125,15 @@ export function comparisonView(c: any, batches: any[]) {
     skipped > 0 ? h("div", { class: "msg warn" }, icon("warn"), h("span", null, h("b", null, `About ${fmt(skipped, 0)} trips per day were skipped`),
       ` in ${batches[0].building}: no single elevator connects their floors. Transfers between elevators aren't simulated yet.`)) : null,
     h("p", { class: "muted" }, `${batches[0]?.building ?? ""} · ${c.replications} paired days (every algorithm saw exactly the same passengers and breakdowns) · score profile ${c.score_profile} · baseline ${c.baseline}`),
-    intervalChart(rows, "Score by algorithm with 95% confidence interval"),
+    h("p", { class: "small" }, h("b", null, "Higher score is better. "),
+      "In “vs baseline”, a negative number means worse than the baseline on the same days, a positive one means better. ",
+      "“Better days” counts the days it scored higher than the baseline."),
+    scoreExplainer(c.score_profile, Object.keys(batches[0]?.score_parts ?? {})),
+    intervalChart(rows, "Score by algorithm with 95% confidence interval", "score → higher is better"),
     h("div", { class: "table-wrap", style: "margin-top:8px" }, h("table", null,
-      h("thead", null, h("tr", null, h("th", null, "#"), h("th", null, "Algorithm"), h("th", { class: "num" }, "Score"),
+      h("thead", null, h("tr", null, h("th", null, "#"), h("th", null, "Algorithm"), h("th", { class: "num" }, "Score ↑"),
         h("th", { class: "num" }, "95% CI"), h("th", { class: "num" }, "vs baseline (paired)"), h("th", { class: "num" }, "Better days"),
-        h("th", { class: "num" }, "Avg wait"), h("th", { class: "num" }, "95% wait"))),
+        h("th", { class: "num", title: "lower is better" }, "Avg wait ↓"), h("th", { class: "num", title: "lower is better" }, "95% wait ↓"))),
       h("tbody", null, c.ranking.map((r: any, i: number) => {
         const b = batches.find((x) => x.run_id === r.run_id);
         const d = r.vs_first?.score;

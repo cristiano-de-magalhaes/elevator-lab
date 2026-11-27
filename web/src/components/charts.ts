@@ -68,7 +68,8 @@ export function replicationBars(values: number[], opts: { mean?: number | null; 
 }
 
 /** One row per item: dot at the mean, line across the 95 % confidence interval, label on the left. */
-export function intervalChart(rows: { label: string; mean: number; lo: number | null; hi: number | null; note?: string }[], title: string) {
+export function intervalChart(rows: { label: string; mean: number; lo: number | null; hi: number | null; note?: string }[], title: string,
+                              axisLabel?: string) {
   const W = 760, rowH = 34, L = 190, R = 60, T = 8, B = 26;
   const H = T + B + rows.length * rowH;
   const vals = rows.flatMap((r) => [r.mean, r.lo ?? r.mean, r.hi ?? r.mean]);
@@ -79,6 +80,7 @@ export function intervalChart(rows: { label: string; mean: number; lo: number | 
     svg.append(s("line", { class: "gridline", x1: x(t), x2: x(t), y1: T, y2: H - B }),
       s("text", { x: x(t), y: H - 8, "text-anchor": "middle" }, fmt(t, 0)));
   }
+  if (axisLabel) svg.append(s("text", { x: L - 10, y: H - 8, "text-anchor": "end", style: "fill:var(--text-2);font-style:italic" }, axisLabel));
   rows.forEach((r, i) => {
     const cy = T + i * rowH + rowH / 2;
     svg.append(s("text", { x: L - 10, y: cy + 4, "text-anchor": "end", style: "fill:var(--text);font-size:12px" }, r.label));

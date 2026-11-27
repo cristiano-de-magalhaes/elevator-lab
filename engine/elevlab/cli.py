@@ -11,6 +11,10 @@ from .errors import ConfigError, ControllerError
 from .util import format_clock
 
 
+SCORE_NOTE = ("Score: 0-100, higher is better (penalties can push it below 0). Each metric gives 100 points at its target "
+              "and 0 at its worst value; for times and distances lower is better.")
+
+
 def _fmt(v, unit="", pct=False):
     if v is None:
         return "-"
@@ -50,7 +54,7 @@ def _print_result(r, building, scenario, show_floors: bool, score=None):
     print()
     if score:
         parts = " | ".join(f"{k} {v:.0f}" for k, v in score["parts"].items())
-        print(f"Score         {score['score']:.1f}  ({score['profile']}: {parts}"
+        print(f"Score         {score['score']:.1f} / 100, higher is better  ({score['profile']}: {parts}"
               + (f"; penalty -{score['penalty']:.1f}" if score["penalty"] else "") + ")")
     print(f"Passengers    {m['passengers']:,} spawned | {m['served']:,} served | "
           f"{m['unserved_waiting']} still waiting | {m['unserved_riding']} still riding | "
@@ -174,9 +178,10 @@ def _print_batch(b):
     print()
     print(f"Score ({b['score_profile']}): {_ci(s)}   sd {s['sd']:.1f} | min {s['min']:.1f} "
           f"(replication {b['worst_replication']}) | max {s['max']:.1f} (replication {b['best_replication']})")
-    print("  points: " + " | ".join(f"{k} {v['mean']:.0f}" for k, v in b["score_parts"].items()))
+    print("  points (0-100 each): " + " | ".join(f"{k} {v['mean']:.0f}" for k, v in b["score_parts"].items()))
+    print(f"  {SCORE_NOTE}")
     print()
-    print(f"{'metric':<20}{'mean  (95% CI)':<32}{'min':>10}{'max':>10}")
+    print(f"{'metric (↓ lower=better)':<26}{'mean  (95% CI)':<32}{'min':>10}{'max':>10}")
     for key, label, unit, pct in BATCH_ROWS:
         m = b["metrics"].get(key)
         if not m or m["mean"] is None:
@@ -185,7 +190,8 @@ def _print_batch(b):
             continue
         lo = _fmt(m["min"], pct=pct) if pct else _fmt(m["min"])
         hi = _fmt(m["max"], pct=pct) if pct else _fmt(m["max"])
-        print(f"{label:<20}{_ci(m, unit, pct):<32}{lo:>10}{hi:>10}")
+        label = label if key == "passengers" else f"{label} ↓"
+        print(f"{label:<26}{_ci(m, unit, pct):<32}{lo:>10}{hi:>10}")
 
 
 def _batch_args(args):
@@ -226,7 +232,10 @@ def cmd_compare(args) -> int:
         print(f"Compare  : {c['replications']} paired replications, score profile {c['score_profile']}, "
               f"baseline {c['baseline']}")
         print()
-        print(f"{'#':<3}{'algorithm':<26}{'score (95% CI)':<24}{'vs baseline (paired 95% CI)':<34}{'better days':>12}")
+        print(SCORE_NOTE)
+        print("A negative 'vs baseline' means worse than the baseline on the same days; 'better days' = days with a higher score.")
+        print()
+        print(f"{'#':<3}{'algorithm':<26}{'score ↑ (95% CI)':<24}{'vs baseline (paired 95% CI)':<34}{'better days':>12}")
         for i, row in enumerate(c["ranking"], 1):
             vs = row.get("vs_first")
             if vs:
@@ -238,6 +247,7 @@ def cmd_compare(args) -> int:
             print(f"{i:<3}{row['algorithm'][:25]:<26}{_ci(row['score']):<24}{diff:<34}{days:>12}")
         print("\n* = difference is significant at 95 %")
         print()
+        print("Lower is better for all of these:")
         print(f"{'algorithm':<26}" + "".join(f"{k:>18}" for k in ("wait avg", "wait p95", "time to dest", "m/passenger", "unserved")))
         for b in batches:
             m = b["metrics"]
@@ -276,7 +286,8 @@ def cmd_leaderboard(args) -> int:
         board = leaderboard(group, args.score_profile)
         print(f"Benchmark {bid}: {board['building']} · {board['scenario']} · seed {board['seed']} · "
               f"engine {board['engine_version']} · score {board['score_profile']} · {board['common_days']} common days")
-        print(f"{'#':<3}{'algorithm':<26}{'version':<10}{'days':>6}{'score (95% CI)':>26}{'vs leader (paired)':>28}")
+        print(SCORE_NOTE + " 'vs leader' = points below the leader on the same days.")
+        print(f"{'#':<3}{'algorithm':<26}{'version':<10}{'days':>6}{'score ↑ (95% CI)':>26}{'vs leader (paired)':>28}")
         for i, r in enumerate(board["rows"], 1):
             s = r["score"]
             ci = f"{s['mean']:.1f} ({s['ci_low']:.1f}–{s['ci_high']:.1f})" if s["ci_low"] is not None else f"{s['mean']:.1f}"

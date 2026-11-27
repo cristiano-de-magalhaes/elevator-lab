@@ -130,8 +130,17 @@ async function render(root: HTMLElement, id: string, kind: Kind) {
             "on_car_arrived, on_car_idle, on_mode_changed, on_breakdown, on_repair."),
           h("p", null, "The engine enforces capacity, served floors and braking; invalid requests are counted, never crash the run.")))
     : kind === "score"
-      ? h("p", { class: "small muted" }, "Each metric scores 100 at ", h("code", null, "target"), " and 0 at ", h("code", null, "worst"),
-          ", combined by weight, minus penalties. Saved results can be re-scored with any profile, and leaderboards use them too.")
+      ? h("div", { class: "small" },
+          h("p", null, h("b", null, "The score goes from 0 to 100, and higher is better."), " Penalties can push it below 0."),
+          h("ul", { style: "margin:0 0 6px;padding-left:18px" },
+            h("li", null, "Each metric gets 100 points at ", h("code", null, "target"), " and 0 at ", h("code", null, "worst"),
+              ", in a straight line between them."),
+            h("li", null, h("b", null, "Lower is better"), " (waiting times, distance, refusals…): put the small value in ",
+              h("code", null, "target"), " and the large one in ", h("code", null, "worst"), ", e.g. ", h("code", null, "{ metric: wait_avg, target: 25, worst: 120 }"), "."),
+            h("li", null, h("b", null, "Higher is better"), " (e.g. ", h("code", null, "served"), "): put the large value in ", h("code", null, "target"), "."),
+            h("li", null, h("code", null, "weight"), " sets how much each metric counts; ", h("code", null, "penalties"),
+              " subtract ", h("code", null, "per_unit"), " points for each unit (e.g. per person never delivered).")),
+          h("p", { class: "muted" }, "Saved results can be re-scored with any profile, and leaderboards use them too."))
       : h("div", { class: "row small" }, h("span", { class: "muted" }, "Check against building"), buildingSel);
 
   root.replaceChildren(head,
