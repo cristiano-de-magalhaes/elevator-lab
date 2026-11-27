@@ -1,0 +1,10 @@
+name: Tower A - lunch time
+time_window: { from: "11:30", to: "14:00" }
+seed: 20261126
+replications: 50
+score_profile: comfort_first
+traffic: { model: population }
+keypad_behavior:
+  typo_probability: 0.05
+  special_codes:
+    - { code: "*", destination: 0, probability: 0.3 }

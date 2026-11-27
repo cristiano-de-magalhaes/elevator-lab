@@ -1,0 +1,7 @@
+name: restaurant
+description: Restaurant staff. Diners come from other floors via their lunch 'goes_to'.
+schedule: work
+attendance: { mean: 0.95, sd: 0.03 }
+arrival:   { dist: normal, mean: "10:00", sd: "00:15" }
+departure: { dist: normal, mean: "16:30", sd: "00:20" }
+arrive_from: { lobby: 0.9, parking: 0.1 }

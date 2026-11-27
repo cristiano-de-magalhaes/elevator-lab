@@ -1,0 +1,27 @@
+name: Tower A - morning peak
+duration_s: 1800          # 30 minutes of arrivals
+drain_s: 900              # then up to 15 more minutes to deliver everyone
+tick_s: 0.25
+seed: 20261126
+long_wait_s: 60
+stress_multiplier: 1.0    # e.g. 1.6 = 60 % more people (try it: the building saturates)
+
+traffic:
+  arrivals:               # Poisson arrivals, people per minute
+    - { from_s: 0,    to_s: 600,  per_min: 15 }
+    - { from_s: 600,  to_s: 1500, per_min: 25 }
+    - { from_s: 1500, to_s: 1800, per_min: 15 }
+  mix: { incoming: 0.8, outgoing: 0.1, interfloor: 0.1 }
+  entrance_floors: { 0: 0.8, -1: 0.1, -2: 0.1 }
+  destination_weights: population
+  wing_choice: equal        # equal | by_elevators | { A: 2, B: 1 }
+
+keypad_behavior:
+  key_press_s: 0.6
+  key_time_sigma: 0.3
+  typo_probability: 0.05
+  special_codes:
+    - { code: "*{floor}", probability: 0.02 }
+    - { code: "*", destination: 0, probability: 0.3 }
+
+call_mode_override: {}    # e.g. { A: up_down } to compare modes without editing the building

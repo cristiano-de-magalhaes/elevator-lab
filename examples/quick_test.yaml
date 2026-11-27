@@ -1,0 +1,6 @@
+name: Quick mixed traffic
+duration_s: 900
+seed: 7
+traffic:
+  per_min: 12
+  mix: { incoming: 0.5, outgoing: 0.3, interfloor: 0.2 }

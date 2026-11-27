@@ -1,0 +1,8 @@
+name: Tower A - full working day
+time_window: { from: "06:00", to: "21:00" }
+seed: 20261126
+replications: 10
+score_profile: comfort_first
+traffic: { model: population }
+random_events:
+  - { type: breakdown, probability_per_hour: 0.02, duration: { dist: exponential, mean: "00:30" } }

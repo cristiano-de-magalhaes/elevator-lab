@@ -1,0 +1,13 @@
+name: Small office
+floors: 12                # floors 0..11
+normal_capacity: 400
+wings:
+  - id: main
+    call_mode: up_down
+    elevators:
+      - { id: E1, capacity: 10, served_floors: all }
+      - { id: E2, capacity: 10, served_floors: all }
+      - { id: E3, capacity: 10, served_floors: all }
+floor_groups:
+  - { floors: "0", profile: lobby, population: 0 }
+  - { floors: "1..11", profile: office, population: auto }

@@ -1,0 +1,9 @@
+name: peak_throughput
+description: Rush hours. Tail waits and long waits matter most.
+metrics:
+  - { metric: wait_p95,        target: 60,   worst: 400, weight: 0.35 }
+  - { metric: long_wait_share, target: 0.05, worst: 0.6, weight: 0.30 }
+  - { metric: ttd_p95,         target: 120,  worst: 600, weight: 0.25 }
+  - { metric: full_car_refusals, target: 0,  worst: 500, weight: 0.10 }
+penalties:
+  - { metric: unserved, per_unit: 1.0 }

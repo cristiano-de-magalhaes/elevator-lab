@@ -1,0 +1,38 @@
+# Two wings, basements, an express elevator and a keypad with special codes.
+name: Tower A
+floors: { lowest: -2, highest: 29 }      # floors -2 and -1 are basements (parking)
+floor_height_m: 3.5
+normal_capacity: 1200
+
+keypads:
+  standard:                               # 14 keys: 0-9, -, *, Cancel, Confirm
+    special_codes:
+      "*": { destination: 0 }             # "* Confirm"        -> lobby shortcut
+      "*{floor}": { priority: true }      # "* 1 2 Confirm"    -> priority trip to floor 12
+
+wings:
+  - id: A
+    call_mode: keypad                     # keypad | up_down | hybrid
+    elevators:
+      - { id: A1, capacity: 13, speed_mps: 2.5, served_floors: "-2..15" }
+      - { id: A2, capacity: 13, speed_mps: 2.5, served_floors: "-2..15" }
+      - { id: A3, capacity: 13, speed_mps: 4.0, served_floors: "0,16..29" }   # express
+  - id: B
+    call_mode: up_down
+    elevators:
+      - { id: B1, capacity: 13, speed_mps: 2.5, served_floors: "-2..29" }
+      - { id: B2, capacity: 13, speed_mps: 2.5, served_floors: "-2..29" }
+      - { id: B3, capacity: 13, speed_mps: 2.5, served_floors: "-2..29" }
+
+floor_groups:                             # later lines override earlier ones
+  - { floors: "-2..-1", profile: parking,    population: 0 }
+  - { floors: "0",      profile: lobby,      population: 10 }
+  - { floors: "1",      profile: restaurant, population: 25 }
+  - { floors: "2..15",  profile: office,     population: 55 }    # 55 on EACH floor
+  - { floors: "16..29", profile: office,     population: auto }  # shares what's left of 1 200
+
+defaults:
+  acceleration_mps2: 1.0
+  door_open_s: 2.0
+  door_close_s: 2.0
+  boarding_s_per_person: 1.2

@@ -1,0 +1,12 @@
+name: gym
+description: Gym staff plus outside members. Residents/offices reach it through interfloor 'targets'.
+schedule: work
+attendance: { mean: 0.95, sd: 0.02 }
+arrival:   { dist: normal, mean: "06:30", sd: "00:10" }
+departure: { dist: normal, mean: "21:30", sd: "00:15" }
+arrive_from: { lobby: 1.0 }
+visitors:
+  per_hour: 6
+  hours: { from: "06:30", to: "21:00" }
+  stay: { dist: normal, mean: "01:00", sd: "00:15" }
+  arrive_from: { lobby: 0.7, parking: 0.3 }

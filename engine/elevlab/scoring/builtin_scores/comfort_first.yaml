@@ -1,0 +1,11 @@
+name: comfort_first
+description: Passenger experience first, energy second.
+metrics:
+  - { metric: wait_avg,  target: 25,  worst: 120, weight: 0.35 }   # seconds
+  - { metric: wait_p95,  target: 60,  worst: 300, weight: 0.25 }
+  - { metric: ttd_avg,   target: 60,  worst: 240, weight: 0.20 }
+  - { metric: energy_m_per_passenger, target: 15, worst: 60, weight: 0.10 }
+  - { metric: crowding_avg_load, target: 0.6, worst: 1.0, weight: 0.10 }
+penalties:
+  - { metric: unserved, per_unit: 0.5 }      # people never delivered
+  - { metric: stranded, per_unit: 1.0 }

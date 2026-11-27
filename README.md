@@ -1,0 +1,137 @@
+# Elevator Lab
+
+Simulate buildings with elevators, stress them with reproducible Monte Carlo traffic, and compare
+dispatch algorithms written in Python. Design: [ARCHITECTURE.md](ARCHITECTURE.md).
+
+**Status: phase 3 — web app.** Build buildings, edit scenarios and algorithms, and run Monte Carlo
+batches and comparisons **in the browser** (the Python engine runs there through Pyodide), plus the
+same engine on the command line. Live mode and replays come in phase 4.
+
+## Web app
+
+```bash
+cd web && npm install && npm run dev
+```
+
+Then open http://localhost:5173. `npm run build` makes the static site in `web/dist/`; pushing to
+`main` deploys it to GitHub Pages (`.github/workflows/deploy.yml`). Enable it once in the repo:
+Settings → Pages → Source: **GitHub Actions**.
+
+- **Library:** buildings, scenarios and algorithms from this repo (`examples/`, `algorithms/`) are
+  read-only; saving one makes your own copy in the browser (IndexedDB). Export/import your items
+  as a JSON bundle.
+- **Building editor:** floors, wings, elevators; a served-floors matrix you click or drag; a floor
+  table where you select floors (shift-click for a range) and set usage profile and population in
+  one go; a YAML tab for keypads, special codes, defaults and inline profiles. Checked live by the
+  Python engine.
+- **Run:** pick a building, a scenario and one or more algorithms, the number of days and workers.
+  One algorithm gives a batch result; several give a ranked, paired comparison. Results are
+  saved and identical to `elevlab batch` / `elevlab compare` on the same inputs (same run id).
+- The first run downloads Pyodide (~15 MB) from the jsDelivr CDN; the browser caches it.
+
+## Quick start
+
+```bash
+uv venv .venv && uv pip install -p .venv -e "engine[dev]"
+```
+
+One simulated day (replication 0), with its score:
+
+```bash
+.venv/bin/elevlab run examples/tower_a.yaml examples/workday_morning.yaml algorithms/nearest_car.py
+```
+
+Monte Carlo, 50 days in parallel, with mean and 95 % confidence intervals:
+
+```bash
+.venv/bin/elevlab batch examples/tower_a.yaml examples/workday_morning.yaml algorithms/nearest_car.py
+```
+
+Rank algorithms on the same 50 days (paired comparison; the first one is the baseline):
+
+```bash
+.venv/bin/elevlab compare examples/tower_a.yaml examples/workday_morning.yaml algorithms/nearest_car.py algorithms/round_robin.py
+```
+
+Other commands and options:
+
+```bash
+.venv/bin/elevlab run B.yaml S.yaml algo.py --replication 30   # re-run one day of a batch (e.g. the worst)
+.venv/bin/elevlab batch B.yaml S.yaml algo.py -n 200 -j 4 --score-profile peak_throughput --json out.json
+.venv/bin/elevlab validate examples/tower_a.yaml examples/workday_morning.yaml
+.venv/bin/elevlab profiles --profiles my_profiles/              # list usage + score profiles
+.venv/bin/elevlab keypad - 2 Confirm                            # try a key sequence
+```
+
+```bash
+.venv/bin/python -m pytest -q engine/tests
+```
+
+## Layout
+
+| Path | What |
+|---|---|
+| `engine/elevlab/` | the engine (pure Python: numpy + pyyaml, runs in the browser via Pyodide later) |
+| `engine/elevlab/sdk/` | what algorithms import: `Controller`, `Command`, state views |
+| `engine/elevlab/population/builtin_profiles/` | usage profiles: office, restaurant, lobby, parking, residential, gym |
+| `engine/elevlab/scoring/builtin_scores/` | score profiles: comfort_first, energy_saver, peak_throughput |
+| `algorithms/` | baseline algorithms: `nearest_car.py`, `round_robin.py` |
+| `web/` | the web app (Vite + plain TypeScript); `web/src/engine/` runs the engine in Web Workers |
+| `scripts/bundle_engine.py` | zips the engine and the library for the web app (run by `npm run dev/build`) |
+| `examples/` | buildings (`tower_a.yaml`, `small_office.yaml`) and scenarios |
+
+Example scenarios:
+
+| File | Traffic model | What |
+|---|---|---|
+| `workday_morning.yaml` | population | 07:30–10:00, 50 days, random breakdowns |
+| `workday_lunch.yaml` | population | 11:30–14:00, lunch groups to lobby/restaurant |
+| `full_day.yaml` | population | 06:00–21:00, 10 days |
+| `morning_peak.yaml`, `quick_test.yaml` | rates | Phase 1 model: fixed arrival rates |
+
+## Population, profiles and scores
+
+- Each floor in the building's `floor_groups` has a **population** and a **usage profile**. Every
+  simulated day, Monte Carlo decides who comes in, when they arrive, go to lunch (in groups),
+  have meetings, receive visitors and leave. The scenario's `time_window` picks which part of the
+  day to simulate.
+- Make your own profile by copying a built-in one into a folder and passing `--profiles DIR`, or
+  define it inline under `profiles:` in the building file.
+- A **score profile** turns metrics into points: each metric scores 100 at `target` and 0 at
+  `worst`, combined by weight, minus penalties (e.g. per person never delivered).
+
+## Writing an algorithm
+
+```python
+from elevlab.sdk import Command, Controller
+
+class MyAlgorithm(Controller):
+    name = "My algorithm"
+
+    def on_tick(self, state):                      # every tick: up/down buttons
+        commands = {}
+        for call in state.pending_hall_calls():    # wing, floor, direction, since, eligible_cars
+            cars = [state.car(cid) for cid in call.eligible_cars if state.car(cid).free_space > 0]
+            if cars:
+                car = min(cars, key=lambda c: abs(c.position - call.floor))
+                commands.setdefault(car.id, []).append(Command.add_stop(call.floor))
+        return commands
+
+    def assign(self, call, state):                 # keypad: pick a car right away
+        return min(state.feasible_cars(call), key=lambda c: abs(c.position - call.floor)).id
+```
+
+- **Commands:** `add_stop(f)`, `remove_stop(f)`, `go_to(f)` (next, doors open), `park(f)` (next, doors stay shut).
+- **Other hooks:** `setup(building, rng)`, `next_stop(car, state)` (stop order, LOOK by default),
+  `resolve_code(code, call, state)` (meaning of `*` codes), `on_hall_call`, `on_car_arrived`,
+  `on_car_idle`, `on_mode_changed`, `on_breakdown`, `on_repair`.
+- **Rules:** the engine enforces capacity, served floors and braking distance. Invalid requests are
+  rejected and counted, never crash the run. Use the `rng` given to `setup` for randomness, so runs
+  stay repeatable.
+
+## Repeatability
+
+Same building + scenario + algorithm + seed + replication ⇒ same event hash (printed after `#` on
+the `Run` line), on any machine, whatever the number of workers. Every algorithm and call mode faces
+exactly the same passengers and breakdowns, so comparisons are paired. A batch's `run id`
+identifies the exact engine version, building, scenario, profiles, algorithm, seed and number of days.

@@ -1,0 +1,11 @@
+name: lobby
+description: Reception and security staff. They mostly stay on the lobby floor.
+schedule: work
+attendance: { mean: 0.95, sd: 0.02 }
+arrival:   { dist: normal, mean: "07:30", sd: "00:10" }
+departure: { dist: normal, mean: "18:30", sd: "00:15" }
+arrive_from: { lobby: 0.7, parking: 0.3 }
+interfloor:
+  trips_per_hour: 0.2
+  targets: { any: 1.0 }
+  stay: { dist: exponential, mean: "00:10" }

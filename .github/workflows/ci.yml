@@ -1,0 +1,40 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.12"]   # Pyodide (browser) runs 3.12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e "engine[dev]"
+      - run: pytest -q engine/tests
+      - name: example run
+        run: elevlab run examples/tower_a.yaml examples/morning_peak.yaml algorithms/nearest_car.py
+      - name: example Monte Carlo batch
+        run: elevlab batch examples/tower_a.yaml examples/workday_morning.yaml algorithms/nearest_car.py -n 4
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - working-directory: web
+        run: |
+          npm ci
+          npm run build

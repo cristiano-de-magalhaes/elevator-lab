@@ -1,0 +1,29 @@
+# Population model: traffic comes from the people in the building and their usage profiles.
+name: Tower A - workday morning
+time_window: { from: "07:30", to: "10:00" }
+drain_s: 900
+tick_s: 0.25
+seed: 20261126
+replications: 50              # Monte Carlo days; replication i is always the same day
+score_profile: comfort_first  # built-in: comfort_first | energy_saver | peak_throughput, or a .yaml path
+long_wait_s: 60
+stress_multiplier: 1.0        # 1.2 = 20 % more people (and visitors) than the building's population
+attendance_override: null     # e.g. 1.0 = everybody comes in today
+
+traffic:
+  model: population
+  wing_choice: equal          # equal | by_elevators | { A: 2, B: 1 }
+
+random_events:
+  - { type: breakdown, probability_per_hour: 0.02, duration: { dist: exponential, mean: "00:20" } }
+  # - { type: out_of_service, elevator: A2, from: "08:00", to: "09:00" }   # planned maintenance
+
+keypad_behavior:
+  key_press_s: 0.6
+  typo_probability: 0.05
+  group_leader_types: 0.7     # in a group, chance that only the first person types
+  special_codes:
+    - { code: "*{floor}", probability: 0.02 }
+    - { code: "*", destination: 0, probability: 0.3 }
+
+call_mode_override: {}

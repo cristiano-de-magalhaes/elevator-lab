@@ -1,0 +1,9 @@
+name: energy_saver
+description: Fewer metres and starts, as long as waits stay acceptable.
+metrics:
+  - { metric: energy_m_per_passenger, target: 10, worst: 50, weight: 0.40 }
+  - { metric: energy_starts,          target: 0,  worst: 2000, weight: 0.10 }
+  - { metric: wait_avg,  target: 30, worst: 150, weight: 0.30 }
+  - { metric: wait_p95,  target: 90, worst: 360, weight: 0.20 }
+penalties:
+  - { metric: unserved, per_unit: 0.5 }

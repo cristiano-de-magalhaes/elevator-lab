@@ -1,0 +1,17 @@
+name: residential
+description: Apartments. People start at home, go out in the morning, come back in the evening.
+schedule: home
+attendance: { mean: 0.75, sd: 0.05 }          # share of residents who go out that day
+leave:  { dist: normal, mean: "08:00", sd: "00:45" }
+return: { dist: normal, mean: "18:30", sd: "01:00" }
+arrive_from: { lobby: 0.6, parking: 0.4 }
+interfloor:
+  trips_per_hour: 0.05
+  targets: { gym: 0.6, any: 0.4 }
+  stay: { dist: normal, mean: "00:50", sd: "00:15" }
+visitors:
+  per_hour: 0.3
+  hours: { from: "10:00", to: "21:00" }
+  stay: { dist: normal, mean: "01:30", sd: "00:30" }
+  arrive_from: { lobby: 1.0 }
+  group_size: { dist: poisson, mean: 0.5, offset: 1 }
