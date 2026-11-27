@@ -50,7 +50,7 @@ profile later without re-simulating.
 | Python in browser | **Pyodide** inside **Web Workers** | Runs the engine *and* the user algorithm in the same worker, with no per-tick JS↔Python cost; the browser sandboxes user code for free |
 | Parallel Monte Carlo | Pool of N workers (`navigator.hardwareConcurrency`), one replication per worker at a time | Uses all CPU cores |
 | Visualization | **PixiJS** (canvas/WebGL) | Smooth animation of many cars and people |
-| Code editor | **Monaco** (the VS Code editor) | Python highlighting, upload/download `.py` |
+| Code editor | **CodeMirror 6** (chosen over Monaco in phase 5: lighter, no extra workers) | Python/YAML highlighting, upload/download |
 | Charts | **ECharts** | Distributions, comparisons, arrival curves |
 | Shared storage | **The GitHub repository itself** (option C below) | Everything stays on GitHub: buildings, scenarios, algorithms and scores are files in the repo |
 | Local drafts | **IndexedDB** + JSON export/import | Work in the browser before committing |
@@ -437,7 +437,7 @@ interventions stores its event list.
 | 2 ✅ | Population + usage profiles + Monte Carlo generator + wing choice + breakdowns + score profiles | 50 replications, mean/CI reported in the CLI |
 | 3 ✅ | Web app shell on GitHub Pages: Pyodide worker pool, building editor (batch floors), local storage | Build a building in the browser, run a batch there |
 | 4 ✅ | Live mode + replay visualizer + keypad view + interventions | Watch and steer a run |
-| 5 | Algorithm editor/upload/versioning + compare/leaderboard + re-scoring | Two algorithms ranked on a named scenario |
+| 5 ✅ | Algorithm editor/upload/versioning + compare/leaderboard + re-scoring | Two algorithms ranked on a named scenario |
 | 6 | Shared storage (Supabase) + export/import | Another person sees your scenario and scores |
 | 7 | Extras: restricted floors, sky lobbies, freight elevators, parameter sweeps | — |
 
@@ -542,3 +542,26 @@ interventions stores its event list.
   result (or "Watch the worst day") to open that day.
 - **Saved live runs** keep their interventions and can be replayed from the result page.
 - **Not yet:** removing an intervention (start the day again instead); stopping a crowd mid-way.
+
+## 18. Phase 5 notes (versions, leaderboards, re-scoring — as built)
+
+- **Versions:** buildings, scenarios, algorithms and score profiles keep every saved text as a
+  version (number, date, optional note, SHA-256). For algorithms the hash is exactly the engine's
+  algorithm hash, so a result always names the version it ran ("Directional nearest v2"). Version
+  panels show history, a line diff against the editor, and restore (which saves as a new version).
+- **Editor:** CodeMirror 6 for Python and YAML, loaded only on editor pages (main bundle stays
+  ~140 kB; the editor chunk is ~475 kB). Upload a `.py`/`.yaml` or download it.
+- **Benchmarks:** results carry `scenario_days_hash` (the scenario without name, description,
+  replications, score profile and seed) and a `benchmark_id` = engine + building + days hash +
+  usage profiles + seed. Every result with the same benchmark id simulated the same days, so a
+  10-day and a 20-day run land on the same leaderboard.
+- **Leaderboard** (web page and `elevlab leaderboard results/*.json`): one board per benchmark
+  (a named scenario on a building, with its seed). Results of the same algorithm version are merged
+  by day; ranking uses only the days every entry has; differences to the leader are paired.
+- **Re-scoring:** every day's raw metrics are stored, so results and leaderboards can be scored with
+  any profile (built-in or your own YAML) instantly, without re-simulating.
+- **Dependencies:** CodeMirror packages and four of their own dependencies are pinned (npm
+  `overrides`) to releases at least two weeks old.
+- **First board (Tower A, workday morning, 10 days):** Nearest car 46.1, Directional nearest v2
+  32.6 (worse on 9/10 days), Round robin 18.0. Preferring cars that will come anyway turned out
+  worse than only using cars already heading the right way: a useful first lesson.

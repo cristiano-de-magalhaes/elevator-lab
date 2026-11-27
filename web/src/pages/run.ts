@@ -4,10 +4,8 @@ import { BatchRunner, editorEngine } from "../engine/pool";
 import { setDirtyCheck } from "../guard";
 import { get, list, save } from "../storage/repo";
 
-const SCORE_PROFILES = ["comfort_first", "energy_saver", "peak_throughput"];
-
 export async function renderRun(root: HTMLElement, params: URLSearchParams) {
-  const [buildings, scenarios, algorithms] = await Promise.all([list("building"), list("scenario"), list("algorithm")]);
+  const [buildings, scenarios, algorithms, scores] = await Promise.all([list("building"), list("scenario"), list("algorithm"), list("score")]);
   const opt = (items: any[], pick: string | null) =>
     items.map((it) => h("option", { value: it.id, selected: it.id === pick }, `${it.name}${it.library ? "  · library" : ""}`));
   const firstPop = scenarios.find((s) => s.id === "lib:workday_morning")?.id ?? scenarios[0]?.id;
@@ -18,11 +16,16 @@ export async function renderRun(root: HTMLElement, params: URLSearchParams) {
     h("input", { type: "checkbox", checked: chosen.has(a.id), value: a.id, "aria-label": a.name }),
     a.name, a.library ? h("span", { class: "tag" }, "library") : h("span", { class: "tag mine" }, "mine")));
   const reps = h("input", { type: "number", min: 1, max: 1000, "aria-label": "Replications" });
-  const seed = h("input", { type: "number", min: 0, placeholder: "from scenario", "aria-label": "Seed" });
+  const seed = h("input", { type: "number", min: 0, placeholder: "from scenario", "aria-label": "Seed", value: params.get("seed") ?? "" });
   const cores = navigator.hardwareConcurrency || 4;
   const workers = h("input", { type: "number", min: 1, max: cores, value: Math.max(1, Math.min(cores - 1, 4)), "aria-label": "Workers" });
   const score = h("select", { "aria-label": "Score profile" }, h("option", { value: "" }, "from scenario"),
-    SCORE_PROFILES.map((p) => h("option", { value: p }, p)));
+    scores.map((p) => h("option", { value: p.id }, `${p.name}${p.library ? "" : " (mine)"}`)));
+  const scoreSpec = async () => {
+    if (!score.value) return undefined;
+    const it = await get(score.value);
+    return it?.library ? it.id.replace("lib:score:", "") : it?.text;      // built-in name, or my YAML
+  };
   const status = h("div");
   const progressBox = h("div");
   const runBtn = h("button", { class: "primary" }, "Run");
@@ -78,7 +81,7 @@ export async function renderRun(root: HTMLElement, params: URLSearchParams) {
         const t0 = performance.now();
         const batch = await runner.run({
           building: b!.text, scenario: scenarioText, algorithm: { name: `${a!.name}.py`, code: a!.text },
-          replications: n, seed: seed.value === "" ? undefined : Number(seed.value), scoreProfile: score.value || undefined,
+          replications: n, seed: seed.value === "" ? undefined : Number(seed.value), scoreProfile: await scoreSpec(),
           workers: Math.max(1, Number(workers.value) || 1),
         }, (p) => {
           const frac = (ai + p.done / p.total) / algos.length;

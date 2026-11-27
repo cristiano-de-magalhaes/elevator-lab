@@ -3,7 +3,8 @@ import { h } from "./dom";
 import { isDirty, setDirtyCheck } from "./guard";
 import { editorEngine, engineManifest } from "./engine/pool";
 import { PYODIDE_VERSION } from "./engine/version";
-import { renderAlgorithm, renderScenario } from "./pages/textdoc";
+import { renderAlgorithm, renderScenario, renderScore } from "./pages/textdoc";
+import { renderLeaderboard } from "./pages/leaderboard";
 import { renderBuilding } from "./pages/building";
 import { renderHome } from "./pages/home";
 import { renderRun } from "./pages/run";
@@ -16,6 +17,7 @@ const nav = h("nav", null,
   h("a", { href: "#/" }, "Library"),
   h("a", { href: "#/run" }, "Run"),
   h("a", { href: "#/live" }, "Live"),
+  h("a", { href: "#/leaderboard" }, "Leaderboard"),
 );
 const main = h("main");
 app.append(
@@ -47,7 +49,7 @@ async function route() {
   const id = decodeURIComponent(rest.join("/"));
   for (const a of nav.querySelectorAll("a")) {
     const target = a.getAttribute("href")!.slice(2);
-    a.classList.toggle("active", target === page || (target === "" && ["building", "scenario", "algorithm"].includes(page)));
+    a.classList.toggle("active", target === page || (target === "" && ["building", "scenario", "algorithm", "score"].includes(page)));
   }
   main.replaceChildren(h("p", { class: "muted" }, "Loading…"));
   window.scrollTo(0, 0);
@@ -55,6 +57,8 @@ async function route() {
     if (page === "building") await renderBuilding(main, id);
     else if (page === "scenario") await renderScenario(main, id);
     else if (page === "algorithm") await renderAlgorithm(main, id);
+    else if (page === "score") await renderScore(main, id);
+    else if (page === "leaderboard") await renderLeaderboard(main, id, new URLSearchParams(query));
     else if (page === "run") await renderRun(main, new URLSearchParams(query));
     else if (page === "live") await renderLive(main, new URLSearchParams(query));
     else if (page === "result") await renderResult(main, id);

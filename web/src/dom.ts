@@ -77,3 +77,9 @@ export function debounce<T extends (...a: any[]) => void>(fn: T, ms: number): T 
     t = window.setTimeout(() => fn(...a), ms);
   }) as T;
 }
+
+/** replaceChildren that skips null/false children (like h() does). */
+export function fill(el: Element, ...children: Child[]) {
+  el.replaceChildren();
+  append(el, children);
+}

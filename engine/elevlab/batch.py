@@ -60,6 +60,13 @@ def profiles_hash(building, scenario, profile_dirs=()):
     return stable_hash({p: lib[p].config_hash for p in used if p in lib})
 
 
+def benchmark_id(identity: dict) -> str:
+    """Results with the same benchmark id simulated the same days (same building, day-shaping scenario
+    settings, usage profiles, seed and engine), so their algorithms can be ranked against each other."""
+    keys = ("engine_version", "building_hash", "scenario_days_hash", "profiles_hash", "seed")
+    return stable_hash({k: identity.get(k) for k in keys})[:12]
+
+
 def summarize_batch(results: list[dict], building, scenario, *, algorithm_name: str, algorithm_hash: str,
                     score_profile, seed: int, profiles_hash_value, wall_time_s: float,
                     extra_identity: dict | None = None) -> dict:
@@ -76,12 +83,13 @@ def summarize_batch(results: list[dict], building, scenario, *, algorithm_name: 
     metric_keys = [k for k in SCORABLE if k in runs[0]["metrics"]]
     identity = {
         "engine_version": ENGINE_VERSION, "building_hash": building.config_hash,
-        "scenario_hash": scenario.config_hash, "algorithm_hash": algorithm_hash,
-        "profiles_hash": profiles_hash_value, "seed": seed, "replications": len(runs),
-        **(extra_identity or {}),
+        "scenario_hash": scenario.config_hash, "scenario_days_hash": scenario.days_hash,
+        "algorithm_hash": algorithm_hash, "profiles_hash": profiles_hash_value, "seed": seed,
+        "replications": len(runs), **(extra_identity or {}),
     }
     return {
         "run_id": stable_hash(identity)[:16],
+        "benchmark_id": benchmark_id(identity),
         **identity,
         "building": building.name,
         "scenario": scenario.name,

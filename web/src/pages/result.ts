@@ -1,6 +1,7 @@
-import { h } from "../dom";
+import { h, icon } from "../dom";
+import { editorEngine } from "../engine/pool";
 import { batchView, comparisonView, downloadResult } from "../components/results";
-import { get } from "../storage/repo";
+import { get, list } from "../storage/repo";
 
 export async function renderResult(root: HTMLElement, id: string) {
   const item = await get(id);
@@ -36,13 +37,40 @@ export async function renderResult(root: HTMLElement, id: string) {
         batchView(d.batch)));
     return;
   }
-  if (d.type === "comparison") {
-    root.replaceChildren(head,
-      h("section", { class: "card" }, h("h2", null, "Ranking"), comparisonView(d.comparison, d.batches)),
-      ...d.batches.map((b: any, k: number) => h("section", { class: "card" }, h("details", null,
-        h("summary", null, h("b", null, b.algorithm), ` · score ${b.score.mean?.toFixed(1)}`),
-        h("div", { style: "margin-top:12px" }, batchView(b, { replay: replayFor(d.algorithm_ids?.[k], b) }))))));
-  } else {
-    root.replaceChildren(head, h("section", { class: "card" }, batchView(d.batch, { replay: replayFor(d.algorithm_ids?.[0], d.batch) })));
-  }
+  // re-score with any score profile (nothing is re-simulated: every day's raw metrics are stored)
+  const scores = await list("score");
+  const current = (d.type === "comparison" ? d.batches[0] : d.batch).score_profile;
+  const scoreSel = h("select", { "aria-label": "Score profile" }, scores.map((s) =>
+    h("option", { value: s.id, selected: s.library && s.id === `lib:score:${current}` }, `${s.name}${s.library ? "" : " (mine)"}`)));
+  const body = h("div");
+  const leaderboardLink = (b: any) => b.benchmark_id ? h("a", { class: "btn", href: `#/leaderboard/${b.benchmark_id}` }, "Leaderboard") : null;
+  const draw = (batches: any[], comparison?: any) => {
+    if (d.type === "comparison") {
+      body.replaceChildren(
+        h("section", { class: "card" }, h("h2", null, "Ranking"), comparisonView(comparison, batches)),
+        ...batches.map((b: any, k: number) => h("section", { class: "card" }, h("details", null,
+          h("summary", null, h("b", null, b.algorithm), ` · score ${b.score.mean?.toFixed(1)}`),
+          h("div", { style: "margin-top:12px" }, batchView(b, { replay: replayFor(d.algorithm_ids?.[k], b) }))))));
+    } else {
+      body.replaceChildren(h("section", { class: "card" }, batchView(batches[0], { replay: replayFor(d.algorithm_ids?.[0], batches[0]) })));
+    }
+  };
+  scoreSel.addEventListener("change", async () => {
+    const sp = await get(scoreSel.value);
+    const spec = sp?.library ? sp.id.replace("lib:score:", "") : sp?.text;
+    try {
+      const originals: any[] = d.type === "comparison" ? d.batches : [d.batch];
+      const rescored = await Promise.all(originals.map(async (b) => (await editorEngine().call("rescore", JSON.stringify(b), spec)).batch));
+      const cmp = d.type === "comparison" ? (await editorEngine().call("compare_batches", JSON.stringify(rescored))).comparison : undefined;
+      draw(rescored, cmp);
+    } catch (e: any) {
+      body.prepend(h("div", { class: "msg error" }, icon("error"), e.message));
+    }
+  });
+  const first = d.type === "comparison" ? d.batches[0] : d.batch;
+  root.replaceChildren(head,
+    h("div", { class: "row", style: "margin-bottom:12px" }, h("label", { class: "row small" }, "Score with", scoreSel),
+      h("span", { class: "small muted" }, "(re-scores the stored days; nothing is re-simulated)"), leaderboardLink(first)),
+    body);
+  draw(d.type === "comparison" ? d.batches : [d.batch], d.comparison);
 }

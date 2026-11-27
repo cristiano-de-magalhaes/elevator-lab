@@ -52,3 +52,13 @@ class MyAlgorithm(Controller):
     def assign(self, call, state):                     # keypad: choose a car right away
         return min(state.feasible_cars(call), key=lambda c: abs(c.position - call.floor)).id
 `;
+
+export const NEW_SCORE = `name: my_score
+description: What matters for this building
+metrics:                                   # 100 points at target, 0 at worst, then weighted
+  - { metric: wait_avg, target: 25, worst: 120, weight: 0.5 }
+  - { metric: wait_p95, target: 60, worst: 300, weight: 0.3 }
+  - { metric: energy_m_per_passenger, target: 15, worst: 60, weight: 0.2 }
+penalties:
+  - { metric: unserved, per_unit: 0.5 }    # points lost per person never delivered
+`;

@@ -1,11 +1,12 @@
 import { download, h } from "../dom";
 import { exportBundle, importBundle, Item, Kind, list, remove, save, storageIsPersistent } from "../storage/repo";
-import { NEW_ALGORITHM, NEW_BUILDING, NEW_SCENARIO } from "../templates";
+import { NEW_ALGORITHM, NEW_BUILDING, NEW_SCENARIO, NEW_SCORE } from "../templates";
 
 const SECTIONS: { kind: Kind; title: string; route: string; blurb: string }[] = [
   { kind: "building", title: "Buildings", route: "building", blurb: "Floors, wings, elevators, population and usage per floor." },
   { kind: "scenario", title: "Scenarios", route: "scenario", blurb: "Time window, traffic model, seed, replications, breakdowns, score profile." },
   { kind: "algorithm", title: "Algorithms", route: "algorithm", blurb: "Python dispatch rules (subclass elevlab.sdk.Controller)." },
+  { kind: "score", title: "Score profiles", route: "score", blurb: "How metrics become a score. Re-score saved results and leaderboards with any of them." },
 ];
 
 function ago(t: number) {
@@ -39,7 +40,7 @@ export async function renderHome(root: HTMLElement) {
   const persistent = await storageIsPersistent();
   const cards = await Promise.all(SECTIONS.map(async (sec) => {
     const items = await list(sec.kind);
-    const template = { building: NEW_BUILDING, scenario: NEW_SCENARIO, algorithm: NEW_ALGORITHM }[sec.kind as "building"];
+    const template = { building: NEW_BUILDING, scenario: NEW_SCENARIO, algorithm: NEW_ALGORITHM, score: NEW_SCORE }[sec.kind as "building"];
     return h("section", { class: "card" },
       h("div", { class: "row spread" },
         h("h2", null, sec.title),

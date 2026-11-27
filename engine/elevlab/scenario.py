@@ -29,6 +29,8 @@ SCENARIO_FIELDS = {
 RATES_FIELDS = {"model", "per_min", "arrivals", "mix", "entrance_floors", "destination_weights",
                 "button_press_s", "wing_choice"}
 POPULATION_FIELDS = {"model", "button_press_s", "wing_choice"}
+# Settings that don't change what happens on a simulated day (so results stay comparable)
+NOT_DAY_SHAPING = {"name", "description", "replications", "score_profile", "seed"}
 KEYPAD_FIELDS = {"key_press_s", "key_time_sigma", "typo_probability", "special_codes", "group_leader_types"}
 
 
@@ -96,6 +98,7 @@ class Scenario:
     fast_forward: bool
     config_hash: str
     source: dict
+    days_hash: str = ""          # fingerprint of what shapes the simulated days (not name/replications/score)
 
     @property
     def model(self) -> str:
@@ -301,6 +304,7 @@ def scenario_from_dict(data: dict) -> Scenario:
         fast_forward=bool(data.get("fast_forward", True)),
         config_hash=stable_hash(data),
         source=data,
+        days_hash=stable_hash({k: v for k, v in data.items() if k not in NOT_DAY_SHAPING}),
     )
 
 

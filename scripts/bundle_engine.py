@@ -53,6 +53,11 @@ def bundle_library() -> dict:
     for p in sorted((ROOT / "algorithms").glob("*.py")):
         text = p.read_text(encoding="utf-8")
         lib["algorithms"].append({"id": f"lib:{p.stem}", "file": f"algorithms/{p.name}", "name": _name(text, p.stem), "text": text})
+    lib["scores"] = []
+    for p in sorted((ENGINE / "scoring" / "builtin_scores").glob("*.yaml")):
+        text = p.read_text(encoding="utf-8")
+        lib["scores"].append({"id": f"lib:score:{p.stem}", "file": f"engine/elevlab/scoring/builtin_scores/{p.name}",
+                              "name": _name(text, p.stem), "text": text})
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "library.json").write_text(json.dumps(lib, indent=1))
     return {k: len(v) for k, v in lib.items()}

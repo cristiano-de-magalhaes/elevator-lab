@@ -200,3 +200,42 @@ def live_result(score_profile=None) -> str:
     except Exception as e:
         return _fail(e)
 
+
+
+# ---------------------------------------------------------------------------- scores and leaderboards
+def score_profile_text(name) -> str:
+    """YAML source of a built-in score profile (to show or copy in the editor)."""
+    try:
+        path = SCORE_DIR / f"{name}.yaml"
+        if not path.exists():
+            raise ConfigError(f"unknown built-in score profile {name!r}")
+        return _ok(text=path.read_text(encoding="utf-8"))
+    except Exception as e:
+        return _fail(e)
+
+
+def check_score_profile(spec) -> str:
+    try:
+        p = _score_profile(spec)
+        return _ok(name=p.name, config_hash=p.config_hash, metrics=[r.metric for r in p.metrics],
+                   penalties=[x.metric for x in p.penalties], custom=bool(p.custom_python))
+    except Exception as e:
+        return _fail(e)
+
+
+def rescore(batch_json, score_profile) -> str:
+    try:
+        from .leaderboard import rescore as _rescore
+        return _ok(batch=_rescore(_data(batch_json), _score_profile(score_profile)))
+    except Exception as e:
+        return _fail(e)
+
+
+def leaderboard(batches_json, score_profile=None) -> str:
+    try:
+        from .leaderboard import leaderboard as _leaderboard
+        batches = _data(batches_json)
+        prof = _score_profile(score_profile) if score_profile else None
+        return _ok(board=_leaderboard(batches, prof))
+    except Exception as e:
+        return _fail(e)

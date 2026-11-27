@@ -3,7 +3,15 @@
 //    bundled into library.json at build time)
 //  - "mine": drafts and results saved in this browser (IndexedDB), exportable as a JSON bundle
 
-export type Kind = "building" | "scenario" | "algorithm" | "result";
+export type Kind = "building" | "scenario" | "algorithm" | "score" | "result";
+
+export interface Version {
+  n: number;
+  text: string;
+  created: number;
+  note?: string;
+  hash: string;          // sha256 of the text (for algorithms = the engine's algorithm hash)
+}
 
 export interface Item {
   id: string;
@@ -15,6 +23,19 @@ export interface Item {
   from?: string;         // library id it was copied from
   library?: boolean;
   file?: string;
+  versions?: Version[];  // every saved text, oldest first (library items have none)
+}
+
+export async function sha256(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Version list of an item (items saved before versioning get their text as version 1). */
+export async function versionsOf(item: Item): Promise<Version[]> {
+  if (item.library) return [];
+  if (item.versions?.length) return item.versions;
+  return [{ n: 1, text: item.text, created: item.updated, hash: await sha256(item.text) }];
 }
 
 const DB_NAME = "elevlab";
@@ -68,6 +89,7 @@ export function library(): Promise<Item[]> {
       add("building", lib.buildings);
       add("scenario", lib.scenarios);
       add("algorithm", lib.algorithms);
+      add("score", lib.scores ?? []);
       return items;
     });
   return libraryPromise;
@@ -93,15 +115,47 @@ export async function getByKind(kind: Kind, id: string) {
   return id.startsWith("lib:") ? all.find((i) => i.id === id && i.kind === kind) : get(id);
 }
 
-export async function save(item: Omit<Item, "id" | "updated"> & { id?: string }): Promise<Item> {
+/** Save an item. For buildings, scenarios, algorithms and score profiles a changed text becomes a new
+ *  version (old versions are kept, so results can always point at the exact code they ran). */
+export async function save(item: Omit<Item, "id" | "updated"> & { id?: string }, note?: string): Promise<Item> {
+  const now = Date.now();
   const full: Item = { ...item, id: item.id && !item.id.startsWith("lib:") ? item.id : crypto.randomUUID(),
-                       updated: Date.now(), library: false };
+                       updated: now, library: false };
+  delete (full as any).file;
+  if (full.kind !== "result") {
+    const fresh = !item.id || item.id.startsWith("lib:");
+    const versions = fresh ? [] : [...(await versionsOf({ ...(item as Item), library: false }))];
+    const last = versions[versions.length - 1];
+    if (!last || last.text !== full.text) {
+      versions.push({ n: (last?.n ?? 0) + 1, text: full.text, created: now, note: note?.trim() || undefined,
+                      hash: await sha256(full.text) });
+    }
+    full.versions = versions;
+  }
   try {
     await tx("readwrite", (s) => s.put(full));
   } catch {
     memory.set(full.id, full);
   }
   return full;
+}
+
+async function putRaw(item: Item) {
+  try {
+    await tx("readwrite", (s) => s.put(item));
+  } catch {
+    memory.set(item.id, item);
+  }
+}
+
+/** content hash -> "Name v3" (or "Name (library)"), to name algorithm versions in results. */
+export async function hashLabels(kind: Kind): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const it of await list(kind)) {
+    if (it.library) out.set(await sha256(it.text), `${it.name} (library)`);
+    else for (const v of await versionsOf(it)) out.set(v.hash, `${it.name} v${v.n}`);
+  }
+  return out;
 }
 
 export async function remove(id: string) {
@@ -122,9 +176,9 @@ export async function importBundle(text: string): Promise<number> {
   if (data?.format !== "elevlab-bundle" || !Array.isArray(data.items)) throw new Error("Not an Elevator Lab bundle");
   let n = 0;
   for (const it of data.items as Item[]) {
-    if (!it?.kind || !["building", "scenario", "algorithm", "result"].includes(it.kind)) continue;
+    if (!it?.kind || !["building", "scenario", "algorithm", "score", "result"].includes(it.kind)) continue;
     const exists = await get(it.id);
-    await save({ ...it, id: exists ? undefined : it.id });
+    await putRaw({ ...it, id: exists ? crypto.randomUUID() : it.id, library: false });   // keeps version history
     n++;
   }
   return n;

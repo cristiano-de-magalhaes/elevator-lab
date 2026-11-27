@@ -252,6 +252,41 @@ def cmd_compare(args) -> int:
     return 0
 
 
+def cmd_leaderboard(args) -> int:
+    """Rank algorithm versions from saved result files (elevlab batch/compare --json)."""
+    from .leaderboard import leaderboard
+    batches = []
+    for path in args.files:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        if "batches" in data:
+            batches += data["batches"]
+        elif "batch" in data:
+            batches.append(data["batch"])
+        elif "runs" in data:
+            batches.append(data)
+        else:
+            raise ConfigError(f"{path}: not an Elevator Lab result file")
+    groups: dict[str, list] = {}
+    for b in batches:
+        if "benchmark_id" not in b:
+            raise ConfigError("result files from before engine 0.5 have no benchmark id: re-run them")
+        groups.setdefault(b["benchmark_id"], []).append(b)
+    for bid, group in groups.items():
+        board = leaderboard(group, args.score_profile)
+        print(f"Benchmark {bid}: {board['building']} · {board['scenario']} · seed {board['seed']} · "
+              f"engine {board['engine_version']} · score {board['score_profile']} · {board['common_days']} common days")
+        print(f"{'#':<3}{'algorithm':<26}{'version':<10}{'days':>6}{'score (95% CI)':>26}{'vs leader (paired)':>28}")
+        for i, r in enumerate(board["rows"], 1):
+            s = r["score"]
+            ci = f"{s['mean']:.1f} ({s['ci_low']:.1f}–{s['ci_high']:.1f})" if s["ci_low"] is not None else f"{s['mean']:.1f}"
+            d = r["vs_leader"]
+            vs = "leader" if d is None else f"{d['mean']:+.1f} ({d['ci_low']:+.1f}..{d['ci_high']:+.1f})" + (" *" if d["significant"] else "")
+            print(f"{i:<3}{r['algorithm'][:25]:<26}#{r['algorithm_hash'][:8]:<9}{r['days']:>6}{ci:>26}{vs:>28}")
+        print()
+    return 0
+
+
 def cmd_validate(args) -> int:
     from .model.building import load_building
     from .model.floors import format_floor_set
@@ -353,6 +388,11 @@ def main(argv=None) -> int:
     p.add_argument("algorithms", nargs="+", help="two or more .py files; the first is the baseline")
     common(p, batch=True)
     p.set_defaults(fn=cmd_compare)
+
+    p = sub.add_parser("leaderboard", help="rank algorithms from saved --json result files")
+    p.add_argument("files", nargs="+")
+    p.add_argument("--score-profile", help="re-score with this profile (built-in name or .yaml)")
+    p.set_defaults(fn=cmd_leaderboard)
 
     p = sub.add_parser("validate", help="check a building (and optionally a scenario)")
     p.add_argument("building")

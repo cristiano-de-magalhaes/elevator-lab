@@ -251,3 +251,14 @@ ul.log li.you { font-weight: 600; }
   .live-grid { grid-template-columns: 1fr; }
   .live-controls { top: 0; position: static; }
 }
+
+/* versions, diff, editor */
+.diff { font: 12px/1.5 var(--mono); background: var(--surface-2); border-radius: 6px; padding: 8px; overflow-x: auto; max-height: 420px; overflow-y: auto; }
+.diff-line { white-space: pre; }
+.diff-line.add { background: color-mix(in srgb, var(--good) 18%, transparent); }
+.diff-line.del { background: color-mix(in srgb, var(--critical) 16%, transparent); }
+.diff-gap { color: var(--text-3); }
+.editor-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.editor-toolbar input.note { flex: 1; min-width: 180px; }
+a.board-card { display: block; text-decoration: none; color: inherit; }
+a.board-card:hover { border-color: var(--accent); }

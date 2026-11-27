@@ -3,7 +3,8 @@ import { debounce, download, fmt, h, icon } from "../dom";
 import { editorEngine } from "../engine/pool";
 import { compressGroups, expandGroups, FloorSetting, formatFloorSet, parseFloorSet } from "../floors";
 import { setDirtyCheck } from "../guard";
-import { get, Item, save } from "../storage/repo";
+import { get, Item, save, versionsOf } from "../storage/repo";
+import { versionsPanel } from "../components/versions";
 
 const CALL_MODES = [
   ["up_down", "Up/down buttons"],
@@ -40,11 +41,12 @@ class BuildingEditor {
   map = new Map<number, FloorSetting>();
   selected = new Set<number>();
   anchor: number | null = null;
-  tab: "form" | "yaml" = "form";
+  tab: "form" | "yaml" | "history" = "form";
   dirty = false;
   validation: any = null;
   el: Record<string, HTMLElement> = {};
   painting: { value: boolean; e: any; last: number } | null = null;
+  restoredFrom: number | null = null;
 
   constructor(private root: HTMLElement, private item: Item) {
     this.doc = this.parse(item.text);
@@ -119,12 +121,13 @@ class BuildingEditor {
       h("div", { class: "grow" },
         h("div", { class: "small muted" }, h("a", { href: "#/" }, "Library"), " / Building",
           lib ? h("span", { class: "tag", style: "margin-left:8px" }, `library · ${this.item.file}`) : null,
+          this.item.versions?.length ? h("span", { class: "tag mine", style: "margin-left:8px" }, `v${this.item.versions[this.item.versions.length - 1].n}`) : null,
           this.dirty ? h("span", { class: "tag mine", style: "margin-left:8px" }, "unsaved changes") : null),
         name),
       h("div", { class: "row" },
         h("button", { on: { click: () => download(`${(this.doc.name || "building").replace(/\W+/g, "_")}.yaml`, this.yaml()) } }, "Download YAML"),
         h("a", { class: "btn", href: `#/run?building=${encodeURIComponent(this.item.id)}` }, "Run with it"),
-        h("button", { class: "primary", on: { click: () => this.save() } }, lib ? "Save as my copy" : "Save"),
+        h("button", { class: "primary", on: { click: () => this.save() } }, lib ? "Save as my copy" : "Save new version"),
       )));
   }
 
@@ -143,7 +146,9 @@ class BuildingEditor {
 
   async save() {
     const it = await save({ ...this.item, id: this.item.library ? undefined : this.item.id, kind: "building",
-      name: this.doc.name || "Unnamed building", text: this.yaml(), from: this.item.library ? this.item.id : this.item.from });
+      name: this.doc.name || "Unnamed building", text: this.yaml(), from: this.item.library ? this.item.id : this.item.from },
+      this.restoredFrom ? `restored v${this.restoredFrom}` : undefined);
+    this.restoredFrom = null;
     this.dirty = false;
     if (it.id !== this.item.id) {
       location.hash = `#/building/${it.id}`;
@@ -157,8 +162,22 @@ class BuildingEditor {
   renderBody() {
     const tabs = h("div", { class: "tabs" },
       h("button", { class: this.tab === "form" ? "active" : "", on: { click: () => { this.tab = "form"; this.renderBody(); } } }, "Editor"),
-      h("button", { class: this.tab === "yaml" ? "active" : "", on: { click: () => { this.tab = "yaml"; this.renderBody(); } } }, "YAML (advanced)"));
+      h("button", { class: this.tab === "yaml" ? "active" : "", on: { click: () => { this.tab = "yaml"; this.renderBody(); } } }, "YAML (advanced)"),
+      h("button", { class: this.tab === "history" ? "active" : "", on: { click: () => { this.tab = "history"; this.renderBody(); } } }, "Versions"));
     if (this.tab === "yaml") return this.el.body.replaceChildren(tabs, this.yamlTab());
+    if (this.tab === "history") {
+      const box = h("section", { class: "card" }, h("p", { class: "muted" }, "Loading…"));
+      this.el.body.replaceChildren(tabs, box);
+      versionsOf(this.item).then((vs) => box.replaceChildren(
+        h("p", { class: "small muted" }, "Every save that changes the building is kept. Results remember the exact version they ran on."),
+        versionsPanel(vs, () => this.yaml(), (text, v) => {
+          this.doc = this.parse(text);
+          this.tab = "form";
+          this.changed(["all"]);
+          this.restoredFrom = v.n;
+        })));
+      return;
+    }
     for (const k of ["general", "wings", "matrix", "floors"]) this.el[k] = h("div");
     this.el.body.replaceChildren(tabs,
       h("section", { class: "card" }, h("h2", null, "Floors"), this.el.general),
