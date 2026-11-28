@@ -1,7 +1,11 @@
 name: deploy web app
 
+# Runs after the library workflow (which may commit published items and benchmark results),
+# so the site always includes them.
 on:
-  push:
+  workflow_run:
+    workflows: [library]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -16,9 +20,12 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main                     # the latest main, including the library workflow's commit
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"        # same as Pyodide in the browser
@@ -32,6 +39,8 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: build web app (bundles the engine + library)
+        env:
+          VITE_REPO: ${{ github.repository }}
         working-directory: web
         run: |
           npm ci

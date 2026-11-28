@@ -397,7 +397,7 @@ custom_python: null       # optional: score(metrics) -> float, for rules the for
 
 ---
 
-## 10. Data model (IndexedDB locally / Supabase shared — same shape)
+## 10. Data model (IndexedDB locally; files in the repository when shared — see §19)
 
 ```
 buildings(id, name)            building_versions(id, building_id, config, hash, created_at, author)
@@ -441,7 +441,7 @@ interventions stores its event list.
 | 3 ✅ | Web app shell on GitHub Pages: Pyodide worker pool, building editor (batch floors), local storage | Build a building in the browser, run a batch there |
 | 4 ✅ | Live mode + replay visualizer + keypad view + interventions | Watch and steer a run |
 | 5 ✅ | Algorithm editor/upload/versioning + compare/leaderboard + re-scoring | Two algorithms ranked on a named scenario |
-| 6 | Shared storage (Supabase) + export/import | Another person sees your scenario and scores |
+| 6 ✅ | Shared storage in the repository (inbox → shared/, official benchmarks by GitHub Actions) + export/import | Another person sees your scenario and scores |
 | 7 | Extras: restricted floors, sky lobbies, freight elevators, parameter sweeps | — |
 
 ---
@@ -568,3 +568,42 @@ interventions stores its event list.
 - **First board (Tower A, workday morning, 10 days):** Nearest car 46.1, Directional nearest v2
   32.6 (worse on 9/10 days), Round robin 18.0. Preferring cars that will come anyway turned out
   worse than only using cars already heading the right way: a useful first lesson.
+
+## 19. Phase 6 notes (sharing through the repository — as built)
+
+- **Where things live:** `examples/`, `algorithms/` and the built-in score profiles ship with the
+  project; `shared/{buildings,scenarios,algorithms,scores}/` hold what people published, and
+  `shared/results/` holds published results. `elevlab.sharing.library_items` is the single list of
+  library items (ids `lib:<stem>` for examples, `lib:shared:<kind>:<stem>` for shared ones), used by
+  the site's bundler (`library.json`, plus `results.json` loaded only when results are needed) and by
+  `elevlab bench`.
+- **Publishing:** the **Share** page builds a bundle (same format as Export, plus an optional
+  author). A result brings along the items it depends on; if the algorithm was edited after the
+  run, the version that actually ran is shared as "Name vN", so a result always points at its code.
+  Items are checked by the engine in the browser first. The bundle goes to `inbox/`, either with the
+  person's own fine-grained token (GitHub contents API, token kept in sessionStorage, or
+  localStorage if they choose) or by uploading the file on github.com (fork + pull request for
+  people without write access).
+- **Library workflow** (`.github/workflows/library.yml`, every push to main):
+  1. *process* (read-only token, no stored credentials): `elevlab inbox` checks every item of
+     every bundle and writes it under `shared/` (all or nothing per bundle; failures move to
+     `inbox/rejected/` with an `.error.txt`), then `elevlab bench` runs the official benchmarks
+     that aren't published yet. The changes leave the job as a patch.
+  2. *commit* (write token, runs no published code): applies the patch only if every path is under
+     `shared/` or `inbox/`, commits and pushes. `deploy.yml` runs after this workflow, so the site
+     always includes the new files.
+- **Identity, no duplicates:** a batch's run id (engine, building, scenario, algorithm, usage
+  profiles, seed, replications) is computed before running (`batch.batch_identity`), so `bench`
+  skips anything already in `shared/results/<run_id>.json`, and the same run published twice is
+  stored once. Comparisons are stored as one file per algorithm; the leaderboard is the comparison.
+- **Same names:** publishing an item with the name of an existing shared file replaces it; git keeps
+  the old versions. Items whose text already exists in the library aren't duplicated.
+- **Sources in the UI:** tags **mine** (this browser), **shared** (published), **official**
+  (benchmark run by GitHub Actions with CPython) and **library** (shipped). Leaderboards merge all
+  of them by benchmark id: official 20-day runs and a browser run of the same scenario land on the
+  same board.
+- **Engine version stays 0.5.0:** the simulation didn't change, so existing results keep their
+  benchmark ids and merge with the official ones.
+- **Trust:** for a few people. Published algorithms run in GitHub Actions without write access, but
+  a malicious one could still write fake results in its own job; only merge code you've read.
+

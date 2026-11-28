@@ -10,6 +10,7 @@ import { renderHome } from "./pages/home";
 import { renderRun } from "./pages/run";
 import { renderLive } from "./pages/live";
 import { renderResult } from "./pages/result";
+import { renderShare } from "./pages/share";
 
 const app = document.getElementById("app")!;
 const chip = h("span", { class: "engine-chip" }, h("span", { class: "dot busy" }), "Starting Python engine…");
@@ -18,6 +19,7 @@ const nav = h("nav", null,
   h("a", { href: "#/run" }, "Run"),
   h("a", { href: "#/live" }, "Live"),
   h("a", { href: "#/leaderboard" }, "Leaderboard"),
+  h("a", { href: "#/share" }, "Share"),
 );
 const main = h("main");
 app.append(
@@ -62,6 +64,7 @@ async function route() {
     else if (page === "run") await renderRun(main, new URLSearchParams(query));
     else if (page === "live") await renderLive(main, new URLSearchParams(query));
     else if (page === "result") await renderResult(main, id);
+    else if (page === "share") await renderShare(main, new URLSearchParams(query));
     else await renderHome(main);
   } catch (e: any) {
     main.replaceChildren(h("div", { class: "msg error" }, String(e?.message ?? e)));

@@ -1,7 +1,9 @@
 // Where things live:
-//  - the library: buildings, scenarios and algorithms committed in the GitHub repo (read-only here,
-//    bundled into library.json at build time)
-//  - "mine": drafts and results saved in this browser (IndexedDB), exportable as a JSON bundle
+//  - the library: buildings, scenarios, algorithms and score profiles committed in the GitHub repo
+//    (examples/, algorithms/, shared/), read-only here, bundled into library.json at build time
+//  - published results: shared/results/ in the repo (results.json, loaded when needed)
+//  - "mine": drafts and results saved in this browser (IndexedDB), exportable as a JSON bundle and
+//    publishable to the repo (see pages/share.ts)
 
 export type Kind = "building" | "scenario" | "algorithm" | "score" | "result";
 
@@ -95,13 +97,39 @@ export function library(): Promise<Item[]> {
   return libraryPromise;
 }
 
+let resultsPromise: Promise<Item[]> | null = null;
+/** Results published in the repo (shared/results/): official benchmarks and results people shared. */
+export function sharedResults(): Promise<Item[]> {
+  resultsPromise ??= fetch(new URL("results.json", document.baseURI))
+    .then((r) => (r.ok ? r.json() : { results: [] }))
+    .catch(() => ({ results: [] }))
+    .then((j) => (j.results ?? []).map((x: any): Item => ({ id: x.id, kind: "result", name: x.name, text: "", data: x.data,
+      file: x.file, updated: Date.parse(x.data?.published ?? "") || 0, library: true }))
+      .sort((a: Item, b: Item) => b.updated - a.updated));
+  return resultsPromise;
+}
+
+/** Where an item comes from, for its tag: mine (this browser), shared (published by someone),
+ *  official (benchmark run by GitHub Actions) or library (shipped with the project). */
+export function sourceOf(it: Item): "mine" | "shared" | "official" | "library" {
+  if (!it.library) return "mine";
+  if (it.kind === "result") return it.data?.ran_on === "github-actions" ? "official" : "shared";
+  return it.file?.startsWith("shared/") ? "shared" : "library";
+}
+
 export async function list(kind: Kind): Promise<Item[]> {
   const mine = (await localAll()).filter((i) => i.kind === kind).sort((a, b) => b.updated - a.updated);
-  const lib = (await library()).filter((i) => i.kind === kind);
+  const lib = kind === "result" ? await sharedResults() : (await library()).filter((i) => i.kind === kind);
   return [...mine, ...lib];
 }
 
+/** Only what's saved in this browser (what can be exported or published). */
+export async function listMine(): Promise<Item[]> {
+  return (await localAll()).sort((a, b) => b.updated - a.updated);
+}
+
 export async function get(id: string): Promise<Item | undefined> {
+  if (id.startsWith("lib:result:")) return (await sharedResults()).find((i) => i.id === id);
   if (id.startsWith("lib:")) return (await library()).find((i) => i.id === id);
   try {
     return await tx<Item | undefined>("readonly", (s) => s.get(id) as IDBRequest<Item | undefined>);
@@ -152,7 +180,7 @@ async function putRaw(item: Item) {
 export async function hashLabels(kind: Kind): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   for (const it of await list(kind)) {
-    if (it.library) out.set(await sha256(it.text), `${it.name} (library)`);
+    if (it.library) out.set(await sha256(it.text), `${it.name} (${sourceOf(it)})`);
     else for (const v of await versionsOf(it)) out.set(v.hash, `${it.name} v${v.n}`);
   }
   return out;
@@ -166,9 +194,9 @@ export async function remove(id: string) {
   }
 }
 
-export async function exportBundle(): Promise<string> {
-  const items = await localAll();
-  return JSON.stringify({ format: "elevlab-bundle", version: 1, exported: new Date().toISOString(), items }, null, 1);
+export async function exportBundle(items?: Item[], author?: string): Promise<string> {
+  return JSON.stringify({ format: "elevlab-bundle", version: 1, exported: new Date().toISOString(),
+                          ...(author ? { author } : {}), items: items ?? await localAll() }, null, 1);
 }
 
 export async function importBundle(text: string): Promise<number> {

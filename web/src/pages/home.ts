@@ -1,5 +1,6 @@
+import { sourceTag } from "../components/tags";
 import { download, h } from "../dom";
-import { exportBundle, importBundle, Item, Kind, list, remove, save, storageIsPersistent } from "../storage/repo";
+import { exportBundle, importBundle, Item, Kind, list, remove, save, sharedResults, storageIsPersistent } from "../storage/repo";
 import { NEW_ALGORITHM, NEW_BUILDING, NEW_SCENARIO, NEW_SCORE } from "../templates";
 
 const SECTIONS: { kind: Kind; title: string; route: string; blurb: string }[] = [
@@ -22,8 +23,13 @@ function itemRow(it: Item, route: string, refresh: () => void) {
   return h("div", { class: "item" },
     h("div", { class: "name" },
       h("a", { href: `#/${route}/${encodeURIComponent(it.id)}` }, it.name || "(unnamed)"),
-      h("div", { class: "small muted" }, it.library ? it.file : `saved ${ago(it.updated)}`)),
-    h("span", { class: it.library ? "tag" : "tag mine" }, it.library ? "library" : "mine"),
+      h("div", { class: "small muted" }, it.library
+        ? (it.kind === "result"
+            ? [it.data?.published_by ? `by ${it.data.published_by}` : it.data?.ran_on === "github-actions" ? "official benchmark" : "published",
+               it.updated ? ` · ${ago(it.updated)}` : ""].join("")
+            : it.file)
+        : `saved ${ago(it.updated)}`)),
+    sourceTag(it),
     !it.library && h("button", {
       class: "small ghost danger", title: "Delete",
       on: { click: async () => {
@@ -52,7 +58,8 @@ export async function renderHome(root: HTMLElement) {
       h("div", { class: "list" }, items.length ? items.map((it) => itemRow(it, sec.route, refresh)) : h("div", { class: "empty" }, "Nothing yet")),
     );
   }));
-  const results = await list("result");
+  const results = (await list("result")).filter((r) => !r.library);
+  const published = await sharedResults();
   const fileInput = h("input", { type: "file", accept: ".json,application/json", style: "display:none", on: { change: async (ev: Event) => {
     const f = (ev.target as HTMLInputElement).files?.[0];
     if (!f) return;
@@ -72,23 +79,29 @@ export async function renderHome(root: HTMLElement) {
       h("div", { class: "grow" },
         h("h1", null, "Library"),
         h("p", { class: "muted" }, "Items marked ", h("span", { class: "tag" }, "library"),
-          " come from the GitHub repository and are read-only: saving one makes your own copy. ",
-          h("span", { class: "tag mine" }, "mine"), " items live in this browser only. Export them to keep a backup or share them.")),
+          " and ", h("span", { class: "tag shared" }, "shared"), " items come from the GitHub repository and are read-only: saving one makes your own copy. ",
+          h("span", { class: "tag mine" }, "mine"), " items live in this browser only. ", h("a", { href: "#/share" }, "Share them"),
+          " to publish them for everyone, or export a backup.")),
       h("a", { class: "btn primary", href: "#/run" }, "Run a simulation →"),
     ),
     ...(storageNote ? [storageNote] : []),
     h("div", { class: "grid2" }, ...cards,
       h("section", { class: "card" },
         h("h2", null, "Results"),
-        h("p", { class: "small muted" }, "Saved Monte Carlo batches and comparisons."),
+        h("p", { class: "small muted" }, "Monte Carlo batches and comparisons saved in this browser."),
         h("div", { class: "list" }, results.length
           ? results.map((it) => itemRow(it, "result", refresh))
           : h("div", { class: "empty" }, "No results yet. Run a simulation.")),
+        published.length ? h("details", { style: "margin-top:10px" },
+          h("summary", null, `Published results (${published.length})`),
+          h("p", { class: "small muted" }, "Official benchmarks and results people shared. ", h("a", { href: "#/leaderboard" }, "See them ranked →")),
+          h("div", { class: "list" }, published.map((it) => itemRow(it, "result", refresh)))) : null,
       )),
     h("div", { class: "row" },
       h("button", { on: { click: async () => download(`elevlab-${new Date().toISOString().slice(0, 10)}.json`, await exportBundle(), "application/json") } },
         "Export my items"),
       h("button", { on: { click: () => fileInput.click() } }, "Import…"),
+      h("a", { class: "btn", href: "#/share" }, "Share…"),
       fileInput),
   );
 }

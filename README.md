@@ -13,13 +13,15 @@ the browser (the Python engine runs there through Pyodide), plus the same engine
 cd web && npm install && npm run dev
 ```
 
-Then open http://localhost:5173. `npm run build` makes the static site in `web/dist/`; pushing to
-`main` deploys it to GitHub Pages (`.github/workflows/deploy.yml`). Enable it once in the repo:
-Settings → Pages → Source: **GitHub Actions**.
+Then open http://localhost:5173. `npm run build` makes the static site in `web/dist/`. Pushing to
+`main` runs the library workflow (`.github/workflows/library.yml`), then deploys to GitHub Pages
+(`deploy.yml`). Enable Pages once in the repo: Settings → Pages → Source: **GitHub Actions**.
 
-- **Library:** buildings, scenarios and algorithms from this repo (`examples/`, `algorithms/`) are
-  read-only; saving one makes your own copy in the browser (IndexedDB). Export/import your items
-  as a JSON bundle.
+- **Library:** buildings, scenarios, algorithms and score profiles from this repo (`examples/`,
+  `algorithms/`, `shared/`) are read-only; saving one makes your own copy in the browser
+  (IndexedDB). Export/import your items as a JSON bundle.
+- **Share:** publish your items and results to the repository so everyone sees them (see
+  [Sharing](#sharing-the-repository-is-the-database)).
 - **Building editor:** floors, wings, elevators; a served-floors matrix you click or drag; a floor
   table where you select floors (shift-click for a range) and set usage profile and population in
   one go; a YAML tab for keypads, special codes, defaults and inline profiles. Checked live by the
@@ -29,8 +31,9 @@ Settings → Pages → Source: **GitHub Actions**.
   saved and identical to `elevlab batch` / `elevlab compare` on the same inputs (same run id).
 - **Algorithms, versions:** a code editor with Python highlighting, upload/download, and a version
   history with diffs. Every save is a new version; results name the exact version they ran.
-- **Leaderboard:** one board per scenario on a building (with its seed). Every algorithm version you
-  ran on it, ranked on the same days; switch score profile to re-rank instantly.
+- **Leaderboard:** one board per scenario on a building (with its seed). Every algorithm version run
+  on it (yours, shared ones and official benchmarks), ranked on the same days; switch score
+  profile to re-rank instantly.
 - **Live:** watch one day (play, pause, ×1–×200, scrub), see cars, queues and each hall's keypad,
   and steer it: switch call modes, take elevators out of service, send a crowd. Click any day in a
   batch result to watch it. Saved live runs replay with their interventions.
@@ -69,6 +72,9 @@ Other commands and options:
 .venv/bin/elevlab profiles --profiles my_profiles/              # list usage + score profiles
 .venv/bin/elevlab keypad - 2 Confirm                            # try a key sequence
 .venv/bin/elevlab leaderboard out1.json out2.json --score-profile energy_saver   # rank saved results
+.venv/bin/elevlab leaderboard shared/results/*.json                              # rank published results
+.venv/bin/elevlab inbox                                         # unpack bundles from inbox/ into shared/
+.venv/bin/elevlab bench --dry-run                               # which official benchmarks still need to run
 ```
 
 ```bash
@@ -87,6 +93,9 @@ Other commands and options:
 | `web/` | the web app (Vite + plain TypeScript); `web/src/engine/` runs the engine in Web Workers |
 | `scripts/bundle_engine.py` | zips the engine and the library for the web app (run by `npm run dev/build`) |
 | `examples/` | buildings (`tower_a.yaml`, `small_office.yaml`) and scenarios |
+| `shared/` | what people published: buildings, scenarios, algorithms, score profiles, results |
+| `inbox/` | drop zone for bundles to publish (unpacked by the library workflow) |
+| `benchmarks.yaml` | official benchmarks, run by GitHub Actions for every library algorithm |
 
 Example scenarios:
 
@@ -96,6 +105,24 @@ Example scenarios:
 | `workday_lunch.yaml` | population | 11:30–14:00, lunch groups to lobby/restaurant |
 | `full_day.yaml` | population | 06:00–21:00, 10 days |
 | `morning_peak.yaml`, `quick_test.yaml` | rates | Phase 1 model: fixed arrival rates |
+
+## Sharing: the repository is the database
+
+Everything shared lives in this GitHub repository, so it's versioned, reviewable and free.
+
+1. On the site, open **Share**, tick items or results (a result brings the building, scenario and
+   exact algorithm version it ran with), and either
+   - **Publish** with a fine-grained GitHub token (this repository only, *Contents: Read and write*),
+     or
+   - **Download bundle** and drop it on the repo's `inbox/` upload page on github.com. Without
+     write access, GitHub offers a pull request instead.
+2. On the push, the **library** workflow checks each item with the engine, writes it under
+   `shared/`, runs the official benchmarks (`benchmarks.yaml`) for new algorithms with CPython,
+   commits, and the site redeploys. A few minutes later everyone sees the items (tagged
+   **shared**) and the scores (**official** for benchmark runs) on the library and leaderboards.
+
+Published Python runs in a workflow job that can't write to the repository; a second job commits
+only changes under `shared/` and `inbox/`. Still, only merge pull requests whose code you've read.
 
 ## Population, profiles and scores
 

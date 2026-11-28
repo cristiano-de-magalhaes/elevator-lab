@@ -1,0 +1,84 @@
+name: library
+
+# The repository is the shared database. On every push to main:
+#   1. process (read-only):  unpack bundles from inbox/ into shared/ (each item checked by the engine)
+#                            and run the official benchmarks (benchmarks.yaml) that aren't published yet.
+#                            Published Python runs here, so this job can't write to the repository.
+#   2. commit:               apply the changes (only shared/ and inbox/) and push them.
+# The site is deployed after this workflow (deploy.yml), so everyone sees the new items and scores.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: library
+  cancel-in-progress: false
+
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"        # same as Pyodide in the browser
+      - run: pip install -e engine
+      - name: unpack inbox
+        run: elevlab inbox | tee -a summary.txt
+      - name: official benchmarks
+        run: elevlab bench | tee -a summary.txt
+      - id: diff
+        name: collect changes
+        run: |
+          git add -A shared inbox
+          git diff --cached --binary --no-renames > changes.patch
+          if [ -s changes.patch ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; else echo "changed=false" >> "$GITHUB_OUTPUT"; fi
+          { echo '### Library update'; echo '```'; cat summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.diff.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: library-changes
+          path: |
+            changes.patch
+            summary.txt
+          retention-days: 3
+
+  commit:
+    needs: process
+    if: needs.process.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}        # the commit the patch was made from; rebased onto main below
+      - uses: actions/download-artifact@v4
+        with:
+          name: library-changes
+          path: ${{ runner.temp }}/changes
+      - name: apply (only shared/ and inbox/)
+        run: |
+          P="$RUNNER_TEMP/changes/changes.patch"
+          bad=$(git apply --numstat "$P" | cut -f3 | grep -v -E '^(shared|inbox)/' || true)
+          if [ -n "$bad" ]; then echo "refusing to touch: $bad"; exit 1; fi
+          git apply --index "$P"
+      - name: commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          { echo "Library update: published items and benchmark results"; echo; cat "$RUNNER_TEMP/changes/summary.txt"; } > "$RUNNER_TEMP/msg.txt"
+          git commit -q -F "$RUNNER_TEMP/msg.txt"
+          for i in 1 2 3; do
+            git pull --rebase -q origin main && git push -q origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1

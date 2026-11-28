@@ -1,0 +1,12 @@
+# Official benchmarks, run by GitHub Actions (.github/workflows/library.yml) with CPython.
+# Every library algorithm (algorithms/ and shared/algorithms/) runs on every entry below;
+# results go to shared/results/ and show up on the site's leaderboards for everyone.
+# Runs that are already published are skipped, so a new algorithm only runs itself.
+# Try it locally:  elevlab bench --dry-run
+benchmarks:
+  - building: examples/tower_a.yaml
+    scenario: examples/workday_morning.yaml
+    replications: 20
+  - building: examples/tower_a.yaml
+    scenario: examples/workday_lunch.yaml
+    replications: 20

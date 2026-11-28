@@ -1,10 +1,11 @@
-"""Command line: run / batch / compare / validate / profiles / keypad."""
+"""Command line: run / batch / compare / leaderboard / bench / inbox / validate / profiles / keypad."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from . import ENGINE_VERSION
 from .errors import ConfigError, ControllerError
@@ -298,6 +299,32 @@ def cmd_leaderboard(args) -> int:
     return 0
 
 
+def cmd_bench(args) -> int:
+    from .bench import run_benchmarks
+    log = (lambda *a, **k: None) if args.quiet else print
+    r = run_benchmarks(args.root, Path(args.root) / args.spec if not Path(args.spec).is_absolute() else args.spec,
+                       out_dir=args.out, workers=args.workers, dry_run=args.dry_run, log=log)
+    if r["failed"]:
+        print(f"{len(r['failed'])} run(s) failed:", file=sys.stderr)
+        for algo, err in r["failed"]:
+            print(f"  {algo}: {err}", file=sys.stderr)
+    return 1 if r["failed"] and args.strict else 0
+
+
+def cmd_inbox(args) -> int:
+    from .sharing import unpack_inbox
+    reports, rejected = unpack_inbox(args.root)
+    for r in reports:
+        print(r.summary())
+        for f in r.written:
+            print(f"  + {f}")
+    for name, why in rejected:
+        print(f"{name}: rejected, moved to inbox/rejected/: {why}")
+    if not reports and not rejected:
+        print("inbox is empty")
+    return 0
+
+
 def cmd_validate(args) -> int:
     from .model.building import load_building
     from .model.floors import format_floor_set
@@ -404,6 +431,20 @@ def main(argv=None) -> int:
     p.add_argument("files", nargs="+")
     p.add_argument("--score-profile", help="re-score with this profile (built-in name or .yaml)")
     p.set_defaults(fn=cmd_leaderboard)
+
+    p = sub.add_parser("bench", help="run the official benchmarks (benchmarks.yaml) that aren't published yet")
+    p.add_argument("spec", nargs="?", default="benchmarks.yaml")
+    p.add_argument("--root", default=".", help="repository root (default: current folder)")
+    p.add_argument("--out", help="where to write results (default: <root>/shared/results)")
+    p.add_argument("--workers", "-j", type=int, help="parallel processes (default: all CPU cores)")
+    p.add_argument("--dry-run", action="store_true", help="only list what would run")
+    p.add_argument("--strict", action="store_true", help="exit 1 if any run failed")
+    p.add_argument("--quiet", action="store_true")
+    p.set_defaults(fn=cmd_bench)
+
+    p = sub.add_parser("inbox", help="unpack published bundles from inbox/ into shared/")
+    p.add_argument("--root", default=".", help="repository root (default: current folder)")
+    p.set_defaults(fn=cmd_inbox)
 
     p = sub.add_parser("validate", help="check a building (and optionally a scenario)")
     p.add_argument("building")

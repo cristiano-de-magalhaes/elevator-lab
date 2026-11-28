@@ -3,11 +3,13 @@
 // ranked day by day. Re-scored with any score profile on the fly.
 import { intervalChart } from "../components/charts";
 import { scoreExplainer } from "../components/results";
+import { sourceTag } from "../components/tags";
 import { fill, fmt, h, icon } from "../dom";
 import { editorEngine } from "../engine/pool";
-import { get, hashLabels, list } from "../storage/repo";
+import { get, hashLabels, list, sourceOf } from "../storage/repo";
 
-interface Entry { batch: any; buildingId?: string; scenarioId?: string; algorithmId?: string; saved: number }
+type Source = ReturnType<typeof sourceOf>;
+interface Entry { batch: any; buildingId?: string; scenarioId?: string; algorithmId?: string; saved: number; source: Source }
 
 async function collect(): Promise<{ byBenchmark: Map<string, Entry[]>; older: number }> {
   const byBenchmark = new Map<string, Entry[]>();
@@ -18,7 +20,8 @@ async function collect(): Promise<{ byBenchmark: Map<string, Entry[]>; older: nu
     batches.forEach((b, k) => {
       if (!b?.benchmark_id) { older++; return; }
       const arr = byBenchmark.get(b.benchmark_id) ?? [];
-      arr.push({ batch: b, buildingId: d.building_id, scenarioId: d.scenario_id, algorithmId: d.algorithm_ids?.[d.type === "batch" ? 0 : k], saved: it.updated });
+      arr.push({ batch: b, buildingId: d.building_id, scenarioId: d.scenario_id, algorithmId: d.algorithm_ids?.[d.type === "batch" ? 0 : k],
+                 saved: it.updated, source: sourceOf(it) });
       byBenchmark.set(b.benchmark_id, arr);
     });
   }
@@ -34,17 +37,20 @@ export async function renderLeaderboard(root: HTMLElement, id: string, params: U
       const b = entries[0].batch;
       const algos = new Set(entries.map((e) => e.batch.algorithm_hash)).size;
       const days = Math.max(...entries.map((e) => e.batch.replications));
+      const has = (src: Source) => entries.some((e) => e.source === src);
       return h("a", { class: "card board-card", href: `#/leaderboard/${bid}` },
         h("div", { class: "small muted" }, `benchmark ${bid}`),
         h("h2", null, b.scenario),
         h("p", { class: "muted small" }, `${b.building} · seed ${b.seed} · engine ${b.engine_version}`),
         h("div", { class: "row" }, h("span", { class: "tag mine" }, `${algos} algorithm version${algos > 1 ? "s" : ""}`),
-          h("span", { class: "tag" }, `up to ${days} days`)));
+          h("span", { class: "tag" }, `up to ${days} days`), (["official", "shared", "mine"] as Source[]).filter(has).map((src) => sourceTag(src))));
     });
   fill(root,
     h("div", { class: "page-head" }, h("div", { class: "grow" }, h("h1", null, "Leaderboards"),
-      h("p", { class: "muted" }, "One board per named scenario on a building (with its seed): every algorithm version you ran on it, ",
-        "ranked on the same simulated days. Run more algorithms from the Run page and they appear here."))),
+      h("p", { class: "muted" }, "One board per named scenario on a building (with its seed): every algorithm version run on it, ",
+        "ranked on the same simulated days. Boards mix your own results (", sourceTag("mine"), ") with ones published in the repository: ",
+        sourceTag("official"), " benchmark runs by GitHub Actions and ", sourceTag("shared"), " results people published. ",
+        "Run more algorithms from the Run page, or ", h("a", { href: "#/share" }, "share yours"), "."))),
     cards.length ? h("div", { class: "grid2" }, cards)
       : h("section", { class: "card" }, h("p", { class: "empty" }, "No results yet. "), h("a", { class: "btn primary", href: "#/run" }, "Run a simulation")),
     older ? h("p", { class: "small muted" }, `${older} older result(s) from before engine 0.5 have no benchmark id and aren't shown: re-run them.`) : null,
@@ -62,7 +68,15 @@ async function renderBoard(root: HTMLElement, bid: string, entries: Entry[], par
   const scoreSel = h("select", { "aria-label": "Score profile" }, scores.map((s) => h("option", { value: s.id, selected: s.id === pick }, `${s.name}${s.library ? "" : " (mine)"}`)));
   const body = h("div", null, h("p", { class: "muted" }, "Ranking…"));
   const labels = await hashLabels("algorithm");
-  const ids = new Map(entries.map((e) => [e.batch.algorithm_hash, e.algorithmId]));
+  const ids = new Map<string, string | undefined>();
+  const sources = new Map<string, Set<Source>>();
+  for (const e of entries) {
+    if (!ids.get(e.batch.algorithm_hash) || e.source !== "mine") ids.set(e.batch.algorithm_hash, e.algorithmId ?? ids.get(e.batch.algorithm_hash));
+    const set = sources.get(e.batch.algorithm_hash) ?? new Set<Source>();
+    set.add(e.source);
+    sources.set(e.batch.algorithm_hash, set);
+  }
+  const ORDER: Source[] = ["official", "shared", "mine", "library"];
 
   const draw = async () => {
     const sp = await get(scoreSel.value);
@@ -93,7 +107,8 @@ async function renderBoard(root: HTMLElement, bid: string, entries: Entry[], par
             const d = r.vs_leader;
             const algoId = ids.get(r.algorithm_hash);
             return h("tr", null, h("td", null, String(i + 1)),
-              h("td", null, h("b", null, name(r)), h("div", { class: "small muted mono" }, `#${r.algorithm_hash.slice(0, 8)}`)),
+              h("td", null, h("b", null, name(r)), h("div", { class: "small muted" }, h("span", { class: "mono" }, `#${r.algorithm_hash.slice(0, 8)} `),
+                ORDER.filter((x) => sources.get(r.algorithm_hash)?.has(x)).map((x) => [" ", sourceTag(x)]))),
               h("td", { class: "num" }, String(r.days)), h("td", { class: "num" }, fmt(r.score.mean, 1)),
               h("td", { class: "num small muted" }, r.score.ci_low !== null ? `${fmt(r.score.ci_low, 1)} – ${fmt(r.score.ci_high, 1)}` : "–"),
               h("td", { class: "num" }, d ? [`${d.mean > 0 ? "+" : ""}${fmt(d.mean, 1)} `, h("span", { class: "tag" }, d.significant ? "significant" : "not significant")] : "leader"),

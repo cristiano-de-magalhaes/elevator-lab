@@ -1,6 +1,7 @@
 import { h, icon } from "../dom";
 import { editorEngine } from "../engine/pool";
 import { batchView, comparisonView, downloadResult } from "../components/results";
+import { sourceTag } from "../components/tags";
 import { get, list } from "../storage/repo";
 
 export async function renderResult(root: HTMLElement, id: string) {
@@ -10,10 +11,16 @@ export async function renderResult(root: HTMLElement, id: string) {
   const head = h("div", { class: "page-head" },
     h("div", { class: "grow" },
       h("div", { class: "small muted" }, h("a", { href: "#/" }, "Library"), " / Result · ",
-        new Date(item.updated).toLocaleString()),
+        item.library
+          ? [d.published_by ? `published by ${d.published_by}` : "published", item.updated ? ` · ${new Date(item.updated).toLocaleDateString()}` : "",
+             d.ran_on === "github-actions" ? " · run by GitHub Actions (CPython)" : d.ran_on === "cli" ? " · run with the CLI" : " · run in a browser",
+             " · ", h("code", null, item.file ?? "")]
+          : new Date(item.updated).toLocaleString(),
+        h("span", { style: "margin-left:8px" }, sourceTag(item))),
       h("h1", null, item.name)),
     h("div", { class: "row" },
       h("button", { on: { click: () => downloadResult(item.name, d) } }, "Download JSON"),
+      !item.library ? h("a", { class: "btn", href: `#/share?id=${encodeURIComponent(item.id)}` }, "Share") : null,
       h("a", { class: "btn", href: `#/run?building=${encodeURIComponent(d.building_id ?? "")}&scenario=${encodeURIComponent(d.scenario_id ?? "")}&algorithm=${encodeURIComponent(d.algorithm_ids?.[0] ?? "")}` }, "Run again")));
   const replayFor = (algorithmId: string | undefined, b: any) => (replication: number) => {
     const q = new URLSearchParams({ building: d.building_id ?? "", scenario: d.scenario_id ?? "", algorithm: algorithmId ?? "",

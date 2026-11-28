@@ -150,10 +150,12 @@ tr.selected td { background: var(--accent-soft); }
 
 .list .item { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--grid); }
 .list .item:last-child { border-bottom: 0; }
-.list .item .name { flex: 1; min-width: 0; }
+.list .item .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .list .item .name a { font-weight: 600; text-decoration: none; }
 .tag { font-size: 11px; padding: 1px 6px; border-radius: 10px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); white-space: nowrap; }
 .tag.mine { background: var(--accent-soft); color: var(--accent-ink); border-color: transparent; }
+.tag.shared { color: var(--text); border-color: var(--border-strong); }
+.tag.official { color: var(--text); border-color: var(--border-strong); font-weight: 600; }
 
 .msg { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 6px; margin-bottom: 6px; font-size: 13px; }
 .msg.error { background: var(--critical-soft); color: var(--critical-ink); }

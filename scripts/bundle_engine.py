@@ -3,7 +3,8 @@
 Writes (both generated, git-ignored):
   web/public/engine/elevlab.zip   the elevlab package, unpacked into Pyodide's filesystem
   web/public/engine/manifest.json version + content hash (used to bust browser caches)
-  web/public/library.json         buildings, scenarios and algorithms from examples/ and algorithms/
+  web/public/library.json         buildings, scenarios, algorithms and score profiles (see elevlab/sharing.py)
+  web/public/results.json         published results from shared/results/
 """
 
 from __future__ import annotations
@@ -39,28 +40,19 @@ def bundle_engine() -> dict:
     return manifest
 
 
-def _name(text: str, fallback: str) -> str:
-    m = re.search(r"^name:\s*(.+)$", text, re.M) or re.search(r'^\s*name\s*=\s*"([^"]+)"', text, re.M)
-    return m.group(1).strip().strip("'\"") if m else fallback
-
-
 def bundle_library() -> dict:
-    lib = {"buildings": [], "scenarios": [], "algorithms": []}
-    for p in sorted((ROOT / "examples").glob("*.yaml")):
-        text = p.read_text(encoding="utf-8")
-        kind = "buildings" if re.search(r"^wings:", text, re.M) else "scenarios"
-        lib[kind].append({"id": f"lib:{p.stem}", "file": f"examples/{p.name}", "name": _name(text, p.stem), "text": text})
-    for p in sorted((ROOT / "algorithms").glob("*.py")):
-        text = p.read_text(encoding="utf-8")
-        lib["algorithms"].append({"id": f"lib:{p.stem}", "file": f"algorithms/{p.name}", "name": _name(text, p.stem), "text": text})
-    lib["scores"] = []
-    for p in sorted((ENGINE / "scoring" / "builtin_scores").glob("*.yaml")):
-        text = p.read_text(encoding="utf-8")
-        lib["scores"].append({"id": f"lib:score:{p.stem}", "file": f"engine/elevlab/scoring/builtin_scores/{p.name}",
-                              "name": _name(text, p.stem), "text": text})
+    """library.json: every library item (also shared/); results.json: published results."""
+    sys.path.insert(0, str(ROOT / "engine"))
+    from elevlab.sharing import library_items, result_items   # stdlib only: no numpy/yaml needed here
+
+    lib = {"buildings": [], "scenarios": [], "algorithms": [], "scores": []}
+    for it in library_items(ROOT):
+        lib[f"{it['kind']}s"].append({k: it[k] for k in ("id", "file", "name", "text")})
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "library.json").write_text(json.dumps(lib, indent=1))
-    return {k: len(v) for k, v in lib.items()}
+    results = [{k: it[k] for k in ("id", "file", "name", "data")} for it in result_items(ROOT)]
+    (OUT / "results.json").write_text(json.dumps({"results": results}, separators=(",", ":")))
+    return {**{k: len(v) for k, v in lib.items()}, "results": len(results)}
 
 
 if __name__ == "__main__":

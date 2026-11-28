@@ -67,6 +67,21 @@ def benchmark_id(identity: dict) -> str:
     return stable_hash({k: identity.get(k) for k in keys})[:12]
 
 
+def batch_identity(building, scenario, *, algorithm_hash: str, profiles_hash_value, seed: int, replications: int,
+                   extra_identity: dict | None = None) -> dict:
+    """What a batch result is *of*. `run_id` hashes this, so it can be known before running."""
+    return {
+        "engine_version": ENGINE_VERSION, "building_hash": building.config_hash,
+        "scenario_hash": scenario.config_hash, "scenario_days_hash": scenario.days_hash,
+        "algorithm_hash": algorithm_hash, "profiles_hash": profiles_hash_value, "seed": seed,
+        "replications": replications, **(extra_identity or {}),
+    }
+
+
+def run_id_of(identity: dict) -> str:
+    return stable_hash(identity)[:16]
+
+
 def summarize_batch(results: list[dict], building, scenario, *, algorithm_name: str, algorithm_hash: str,
                     score_profile, seed: int, profiles_hash_value, wall_time_s: float,
                     extra_identity: dict | None = None) -> dict:
@@ -81,14 +96,10 @@ def summarize_batch(results: list[dict], building, scenario, *, algorithm_name: 
                      "metrics": _scalar_metrics(r["metrics"])})
     scores = [r["score"] for r in runs]
     metric_keys = [k for k in SCORABLE if k in runs[0]["metrics"]]
-    identity = {
-        "engine_version": ENGINE_VERSION, "building_hash": building.config_hash,
-        "scenario_hash": scenario.config_hash, "scenario_days_hash": scenario.days_hash,
-        "algorithm_hash": algorithm_hash, "profiles_hash": profiles_hash_value, "seed": seed,
-        "replications": len(runs), **(extra_identity or {}),
-    }
+    identity = batch_identity(building, scenario, algorithm_hash=algorithm_hash, profiles_hash_value=profiles_hash_value,
+                              seed=seed, replications=len(runs), extra_identity=extra_identity)
     return {
-        "run_id": stable_hash(identity)[:16],
+        "run_id": run_id_of(identity),
         "benchmark_id": benchmark_id(identity),
         **identity,
         "building": building.name,
