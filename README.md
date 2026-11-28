@@ -159,6 +159,27 @@ Paths start with `building.` or `scenario.` (e.g. `scenario.stress_multiplier`,
 `building.elevators[A3].speed_mps`). Every point uses the same seed, so when only elevators
 change, the points are compared on the very same simulated days.
 
+## Create anything in plain language (Claude Code skills)
+
+Opened in [Claude Code](https://claude.com/claude-code), this repository brings one skill per kind
+of item in `.claude/skills/`. Describe what you want ("a 30-floor hotel with a sky lobby at 15",
+"a lunch rush with one car down", "an algorithm that parks idle cars at the lobby") and the skill
+writes the file, checks it with the engine, runs a day and reports the numbers.
+
+| Skill | Creates or changes |
+|---|---|
+| `elevlab-building` | buildings: floors, wings, elevators, call modes, keypads, population, sky lobbies, badge-only floors, freight cars |
+| `elevlab-scenario` | scenarios: time window, traffic, stress, breakdowns, keypad behaviour, freight, days and seed |
+| `elevlab-usage-profile` | usage profiles for new kinds of floors (hotel, clinic, school…), inline in a building |
+| `elevlab-algorithm` | Python dispatch algorithms, tested on both towers and compared with the baselines |
+| `elevlab-score-profile` | score profiles from your priorities, tried on saved results |
+| `elevlab-sweep` | parameter sweeps for "how many cars / what if" questions |
+| `elevlab-benchmark` | official benchmarks in `benchmarks.yaml` |
+| `elevlab-results` | runs, batches, comparisons, re-scoring, leaderboards, publishing results |
+
+New items go to `shared/` (everyone sees them on the site after a push); nothing is committed or
+pushed unless you ask.
+
 ## Sharing: the repository is the database
 
 Everything shared lives in this GitHub repository, so it's versioned, reviewable and free.

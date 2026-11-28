@@ -25,6 +25,13 @@ def test_paths():
     doc = json.loads(json.dumps(B))
     assert set_path(doc, parse_path("building.wings[A].elevators[*].capacity")[1], 13, "p") == 2
     assert [e["capacity"] for e in doc["wings"][0]["elevators"]] == [13, 13] and doc["wings"][1]["elevators"][0]["capacity"] == 6
+    # an elevator id in any wing (the other wings simply don't have it); a missing id is still an error
+    assert set_path(doc, parse_path("building.elevators[B1].speed_mps")[1], 4.0, "p") == 1
+    assert doc["wings"][1]["elevators"][0]["speed_mps"] == 4.0
+    with pytest.raises(ConfigError, match="matched nothing"):
+        set_path(doc, parse_path("building.elevators[Z9].speed_mps")[1], 4.0, "p")
+    with pytest.raises(ConfigError, match="no item with id"):
+        set_path(doc, parse_path("building.wings[Q].elevator_count")[1], 2, "p")
     set_path(doc, parse_path("building.wings[B].elevator_count")[1], 3, "p")
     assert [e["id"] for e in doc["wings"][1]["elevators"]] == ["B1", "B2", "B3"]
     set_path(doc, parse_path("building.wings[A].elevator_count")[1], 1, "p")

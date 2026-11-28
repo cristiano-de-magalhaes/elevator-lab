@@ -89,7 +89,7 @@ def _resize_wing(wing: dict, n, path):
 
 def set_path(doc: dict, tokens, value, path: str) -> int:
     """Sets value everywhere the path points. Returns how many places were set."""
-    def walk(node, i):
+    def walk(node, i, fanned=False):          # fanned: inside a [*], where an id may be in another item
         kind, arg = tokens[i]
         last = i == len(tokens) - 1
         if kind == "key":
@@ -105,7 +105,7 @@ def set_path(doc: dict, tokens, value, path: str) -> int:
                 if tokens[i + 1][0] != "key":
                     raise ConfigError(f"{path}: there is no list '{arg}' here")
                 node[arg] = {}
-            return walk(node[arg], i + 1)
+            return walk(node[arg], i + 1, fanned)
         if not isinstance(node, list):
             raise ConfigError(f"{path}: expected a list before '[{'*' if kind == 'all' else arg}]'")
         if kind == "all":
@@ -116,14 +116,16 @@ def set_path(doc: dict, tokens, value, path: str) -> int:
             items = [node[arg]]
         else:
             items = [x for x in node if isinstance(x, dict) and str(x.get("id")) == arg]
+            if not items and fanned:
+                return 0
             if not items:
                 ids = [str(x.get("id")) for x in node if isinstance(x, dict)]
                 raise ConfigError(f"{path}: no item with id {arg!r} (ids: {ids})")
-        return sum(walk(x, i + 1) for x in items)
+        return sum(walk(x, i + 1, fanned or kind == "all") for x in items)
 
     n = walk(doc, 0)
     if n == 0:
-        raise ConfigError(f"{path}: matched nothing")
+        raise ConfigError(f"{path}: matched nothing (check the ids in [...])")
     return n
 
 
