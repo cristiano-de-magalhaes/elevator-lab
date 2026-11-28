@@ -8,14 +8,18 @@ const ROWS: [string, string, "s" | "pct" | "m" | ""][] = [
   ["crowding_avg_load", "Load at departure", "pct"], ["full_car_refusals", "Full-car refusals", ""],
   ["energy_m_per_passenger", "Distance per passenger", "m"], ["energy_starts", "Car starts", ""],
   ["empty_door_cycles", "Wasted stops", ""], ["passengers", "Passengers", ""], ["unserved", "Not delivered", ""],
-  ["unroutable_trips", "Trips skipped (no single elevator connects them)", ""],
+  ["unroutable_trips", "Trips skipped (no elevator connects them)", ""],
+  ["transfer_trips", "Trips with a change of elevator", ""], ["transfers", "Elevator changes", ""],
+  ["transfer_ttd_avg", "Time to destination, trips with changes", "s"],
+  ["freight_trips", "Freight deliveries", ""], ["freight_wait_avg", "Freight waiting time, average", "s"],
+  ["freight_wait_p95", "Freight waiting time, 95th pct", "s"], ["freight_undelivered", "Freight not delivered", ""],
   ["breakdowns", "Breakdowns", ""], ["evictions", "People evicted", ""], ["stranded", "Stranded", ""],
   ["keypad_cancels", "Keypad cancels", ""], ["rejected_commands", "Rejected commands", ""],
 ];
 
 // Which way is good, per metric (shown next to every metric)
 const HIGHER_IS_BETTER = new Set(["served"]);
-const NEUTRAL = new Set(["passengers"]);
+const NEUTRAL = new Set(["passengers", "transfer_trips", "freight_trips"]);
 export function better(metric: string): string {
   if (NEUTRAL.has(metric)) return "";
   return HIGHER_IS_BETTER.has(metric) ? "↑ higher is better" : "↓ lower is better";
@@ -75,7 +79,8 @@ export function batchView(b: any, opts: { title?: string; replay?: (replication:
       `${b.replications} simulated days · ${b.building} · ${b.scenario} · ${b.algorithm}`,
       info?.people ? ` · about ${info.people.toLocaleString()} people per day` : ""),
     skipped > 0 ? h("div", { class: "msg warn" }, icon("warn"), h("span", null, h("b", null, `About ${fmt(skipped, 0)} trips per day were skipped`),
-      " because no single elevator connects their floors. They are not in the score. Transfers between elevators aren't simulated yet.")) : null,
+      " because no elevator connects their floors, even changing at transfer floors. They are not in the score. ",
+      "Set transfer floors (sky lobbies) in the building to let people change elevators.")) : null,
     b.warnings?.length ? b.warnings.map((w: string) => h("div", { class: "msg warn" }, icon("warn"), h("span", null, h("b", null, "Warning: "), w))) : null,
     runs.length > 1 ? h("div", null,
       h("h3", null, "Score per simulated day ", h("span", { class: "muted small" }, "(higher is better)")),

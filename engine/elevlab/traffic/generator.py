@@ -34,6 +34,9 @@ class Trip:
     group: int = -1          # -1 = travelling alone
     leader: bool = True      # first member of a group
     follows: bool = False    # keypad: lets the leader type for them
+    via: tuple = ()               # change elevators at these floors (sky lobbies), in order
+    wings_after: tuple = ()       # wing of each later leg
+    size: int = 1                 # places taken in the car (freight loads take more)
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +47,7 @@ class RawTrip:
     kind: str
     group: int = -1
     leader: bool = True
+    size: int = 1
 
 
 def rng_from(seed_seq) -> np.random.Generator:
@@ -55,18 +59,29 @@ class TripFactory:
         self.kb = scenario.keypad
         self.rk, self.rw = keypad_rng, wing_rng
         self.chooser = WingChooser(building, scenario.traffic.wing_choice)
-        self.group_wing: dict[int, str | None] = {}
+        self.building = building
+        self.group_wing: dict[int, tuple] = {}
         self.unroutable = 0
+        self.transfer_trips = 0
 
     def make(self, raw: RawTrip, t: float) -> Trip | None:
         kb, rk = self.kb, self.rk
         o, d = raw.origin, raw.destination
-        wing = self.chooser.choose(o, d, self.rw)
+        what = "freight" if raw.kind == "freight" else "people"
+        wing = self.chooser.choose(o, d, self.rw, what)
+        via, wings_after = (), ()
+        if wing is None and self.building.transfer_floors and o != d:
+            path = self.building.route(o, d, what)
+            if path:                                  # several elevators: extra draws only for these trips
+                via = path
+                stops = (o,) + path + (d,)
+                legs = [self.chooser.choose(a, b, self.rw, what) for a, b in zip(stops, stops[1:])]
+                wing, wings_after = legs[0], tuple(legs[1:])
         if raw.group >= 0:
             if raw.leader:
-                self.group_wing[raw.group] = wing
+                self.group_wing[raw.group] = (wing, via, wings_after)
             else:
-                wing = self.group_wing.get(raw.group)
+                wing, via, wings_after = self.group_wing.get(raw.group, (None, (), ()))
         key_factor = float(rk.lognormal(0.0, kb.key_time_sigma)) if kb.key_time_sigma > 0 else 1.0
         typo = bool(rk.random() < kb.typo_probability)
         typo_key = str(int(rk.integers(0, 10)))
@@ -83,7 +98,11 @@ class TripFactory:
             self.unroutable += 1
             return None
         follows = raw.group >= 0 and not raw.leader and u_follow < kb.group_leader_types
-        return Trip(t, o, d, wing, key_factor, typo, typo_key, code, raw.kind, raw.group, raw.leader, follows)
+        if via:
+            self.transfer_trips += 1
+            code = None                 # special codes are for direct trips
+        return Trip(t, o, d, wing, key_factor, typo, typo_key, code, raw.kind, raw.group, raw.leader, follows,
+                    via, wings_after, raw.size)
 
     def build(self, raws: list[RawTrip], offset: float = 0.0) -> list[Trip]:
         """Raw trips in generation order -> Trips sorted by time (leaders before their group)."""
@@ -160,8 +179,11 @@ def rates_raw_trips(building, scenario, rt) -> list[RawTrip]:
     return raws
 
 
-def generate_trips(building, scenario, traffic_seed, keypad_seed, wing_seed, profiles=None):
-    """Returns (list[Trip] sorted by time, number of unroutable trips skipped, info dict)."""
+def generate_trips(building, scenario, traffic_seed, keypad_seed, wing_seed, profiles=None, freight_seed=None):
+    """Returns (list[Trip] sorted by time, number of unroutable trips skipped, info dict).
+
+    Freight comes from its own random stream (`freight_seed`), so adding or changing freight
+    never changes who travels when."""
     rt = rng_from(traffic_seed)
     factory = TripFactory(building, scenario, rng_from(keypad_seed), rng_from(wing_seed))
     info: dict = {}
@@ -170,5 +192,25 @@ def generate_trips(building, scenario, traffic_seed, keypad_seed, wing_seed, pro
         raws, info = population_raw_trips(building, scenario, profiles, rt)
         trips = factory.build(raws, offset=scenario.window_start)
     else:
-        trips = factory.build(rates_raw_trips(building, scenario, rt))
-    return trips, factory.unroutable, info
+        raws = rates_raw_trips(building, scenario, rt)
+        if building.restricted:
+            kept = [r for r in raws if building.may_visit(r.destination, r.origin if r.kind == "interfloor" else r.destination)]
+            if len(kept) < len(raws):
+                info["restricted_blocked"] = len(raws) - len(kept)
+            raws = kept
+        trips = factory.build(raws)
+    unroutable = factory.unroutable
+    if factory.transfer_trips:
+        info["transfer_trips"] = factory.transfer_trips
+    if scenario.freight is not None and freight_seed is not None:
+        from .freight import freight_raw_trips
+        s_raw, s_key, s_wing = freight_seed.spawn(3)
+        f_factory = TripFactory(building, scenario, rng_from(s_key), rng_from(s_wing))
+        f_raws = freight_raw_trips(building, scenario, rng_from(s_raw))
+        f_trips = f_factory.build(f_raws)
+        info["freight_trips"] = len(f_trips)
+        unroutable += f_factory.unroutable
+        if f_factory.unroutable:
+            info["freight_unroutable"] = f_factory.unroutable
+        trips = sorted(trips + f_trips, key=lambda tr: (tr.t, tr.kind == "freight"))   # stable: people first
+    return trips, unroutable, info

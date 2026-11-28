@@ -4,7 +4,7 @@
 // re-simulates up to the current moment (identical history, then the change applies).
 import { EngineWorker } from "./pool";
 
-export type CarFrame = [number, number, number, number, number, number | null, number];
+export type CarFrame = [number, number, number, number, number, number | null, number, number?];  // last: carrying freight
 export interface Frame {
   t: number;
   c: CarFrame[];

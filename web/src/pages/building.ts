@@ -11,6 +11,7 @@ const CALL_MODES = [
   ["keypad", "Keypad (destination)"],
   ["hybrid", "Hybrid (keypad at lobby/basements)"],
 ];
+const USES = [["passengers", "People"], ["freight", "Freight only"], ["both", "People + freight"]];
 const ELEVATOR_FIELDS: { key: string; label: string; step: string; def: number }[] = [
   { key: "capacity", label: "Capacity", step: "1", def: 13 },
   { key: "speed_mps", label: "Speed m/s", step: "0.1", def: 2.5 },
@@ -90,7 +91,7 @@ class BuildingEditor {
   }
 
   redraw(part: string) {
-    const fn = { general: this.general, wings: this.wings, matrix: this.matrix, floors: this.floorsSection, all: null }[part];
+    const fn = { general: this.general, wings: this.wings, access: this.access, matrix: this.matrix, floors: this.floorsSection, all: null }[part];
     if (part === "all") return this.renderBody();
     const target = this.el[part];
     if (!fn || !target) return;
@@ -178,10 +179,11 @@ class BuildingEditor {
         })));
       return;
     }
-    for (const k of ["general", "wings", "matrix", "floors"]) this.el[k] = h("div");
+    for (const k of ["general", "wings", "access", "matrix", "floors"]) this.el[k] = h("div");
     this.el.body.replaceChildren(tabs,
       h("section", { class: "card" }, h("h2", null, "Floors"), this.el.general),
       h("section", { class: "card" }, h("h2", null, "Wings and elevators"), this.el.wings),
+      h("section", { class: "card" }, h("h2", null, "Sky lobbies and restricted floors"), this.el.access),
       h("section", { class: "card" }, h("h2", null, "Served floors"),
         h("p", { class: "small muted" }, "Click a cell to toggle whether an elevator stops at a floor, or drag to paint several."),
         h("div", { class: "table-wrap" }, this.el.matrix)),
@@ -189,7 +191,7 @@ class BuildingEditor {
         h("p", { class: "small muted" }, "Select floors (shift-click for a range), then set their usage profile or population in one go. ",
           h("b", null, "auto"), " shares whatever is left of the normal capacity."),
         this.el.floors));
-    for (const k of ["general", "wings", "matrix", "floors"]) this.redraw(k);
+    for (const k of ["general", "wings", "access", "matrix", "floors"]) this.redraw(k);
   }
 
   yamlTab() {
@@ -263,6 +265,11 @@ class BuildingEditor {
           on: { change: (ev: Event) => { e.served_floors = (ev.target as HTMLInputElement).value.trim() || "all"; this.changed(["matrix", "floors"]); } } })),
         h("td", null, this.num(e.start_floor, (v) => { v === undefined ? delete e.start_floor : (e.start_floor = v); this.changed([]); },
           { step: 1, placeholder: "lobby", class: "narrow", "aria-label": `Start floor of elevator ${ei + 1} in wing ${wi + 1}` })),
+        h("td", null, h("select", { "aria-label": `What elevator ${ei + 1} in wing ${wi + 1} carries`, on: { change: (ev: Event) => {
+          const v = (ev.target as HTMLSelectElement).value;
+          v === "passengers" ? delete e.use : (e.use = v);
+          this.changed(["matrix"]);
+        } } }, USES.map(([v, label]) => h("option", { value: v, selected: (e.use ?? "passengers") === v }, label)))),
         h("td", null, h("button", { class: "small ghost danger", title: "Remove elevator", on: { click: () => {
           w.elevators.splice(ei, 1);
           this.changed(["wings", "matrix", "floors"]);
@@ -296,8 +303,8 @@ class BuildingEditor {
           } } }, "Remove wing")),
         h("div", { class: "table-wrap" }, h("table", null,
           h("thead", null, h("tr", null, h("th", null, "Id"), ...ELEVATOR_FIELDS.map((f) => h("th", null, f.label)),
-            h("th", null, "Served floors"), h("th", null, "Start"), h("th"))),
-          h("tbody", null, rows.length ? rows : h("tr", null, h("td", { colspan: 10, class: "empty" }, "No elevators yet"))))),
+            h("th", null, "Served floors"), h("th", null, "Start"), h("th", { title: "Freight rides alone and only in freight or people + freight elevators" }, "Carries"), h("th"))),
+          h("tbody", null, rows.length ? rows : h("tr", null, h("td", { colspan: 11, class: "empty" }, "No elevators yet"))))),
       );
     });
     return [defaultsRow, ...wingCards, h("button", { on: { click: () => {
@@ -308,6 +315,48 @@ class BuildingEditor {
       d.wings.push({ id: wid, call_mode: "up_down", elevators: [{ id: `${wid}1`, served_floors: "all" }] });
       this.changed(["wings", "matrix", "floors"]);
     } } }, "+ Wing")];
+  }
+
+  /** Sky lobbies (transfer floors) and badge-only floors. */
+  access() {
+    const d = this.doc;
+    const text = (value: any, label: string, placeholder: string, set: (t: string) => void, cls = "mono") =>
+      h("input", { class: cls, value: value ?? "", placeholder, "aria-label": label,
+        on: { change: (ev: Event) => set((ev.target as HTMLInputElement).value.trim()) } });
+    const zones: any[] = d.restricted_floors ?? [];
+    const zoneRows = zones.map((z: any, i: number) => h("tr", null,
+      h("td", null, text(z.floors, `Restricted floors ${i + 1}`, "e.g. 28..29", (t) => { z.floors = t; this.changed(["matrix"]); })),
+      h("td", null, text(z.access, `Who may go to restricted zone ${i + 1}`, "its own floors", (t) => { t ? (z.access = t) : delete z.access; this.changed([]); })),
+      h("td", null, text(Array.isArray(z.elevators) ? z.elevators.join(", ") : z.elevators, `Elevators stopping at restricted zone ${i + 1}`, "all that serve it",
+        (t) => { t ? (z.elevators = t.split(/[\s,]+/).filter(Boolean)) : delete z.elevators; this.changed(["matrix"]); })),
+      h("td", null, h("input", { type: "checkbox", checked: z.visitors !== false, "aria-label": `Visitors allowed in restricted zone ${i + 1}`,
+        on: { change: (ev: Event) => { (ev.target as HTMLInputElement).checked ? delete z.visitors : (z.visitors = false); this.changed([]); } } })),
+      h("td", null, h("button", { class: "small ghost danger", on: { click: () => {
+        zones.splice(i, 1);
+        if (!zones.length) delete d.restricted_floors;
+        this.changed(["access", "matrix"]);
+      } } }, "Remove"))));
+    return [
+      h("div", { class: "fields" },
+        h("label", { class: "field", title: "Floors where people may change elevators when no single elevator goes all the way" },
+          "Transfer floors (sky lobbies)", text(d.transfer_floors, "Transfer floors", "none, e.g. 0,20",
+            (t) => { t ? (d.transfer_floors = t) : delete d.transfer_floors; this.changed([]); })),
+        h("label", { class: "field" }, "Walk between elevators (s)", this.num(d.transfer_walk_s, (v) => {
+          v === undefined ? delete d.transfer_walk_s : (d.transfer_walk_s = v); this.changed([]);
+        }, { step: 1, min: 0, placeholder: "20", "aria-label": "Transfer walk seconds" }))),
+      h("p", { class: "small muted" }, "With transfer floors, a trip no single elevator can make goes in legs (e.g. lobby → sky lobby → floor 30). ",
+        "Waiting time counts every leg."),
+      h("h3", { style: "margin-top:12px" }, "Restricted floors"),
+      h("p", { class: "small muted" }, "Badge-only floors: only people from the “who may go” floors travel there, and only the listed elevators stop there."),
+      zones.length ? h("div", { class: "table-wrap" }, h("table", null,
+        h("thead", null, h("tr", null, h("th", null, "Floors"), h("th", null, "Who may go (home floors)"), h("th", null, "Elevators that stop"),
+          h("th", null, "Visitors"), h("th"))),
+        h("tbody", null, zoneRows))) : null,
+      h("button", { class: "small", style: "margin-top:8px", on: { click: () => {
+        (d.restricted_floors ??= []).push({ floors: String(this.hi()) });
+        this.changed(["access", "matrix"]);
+      } } }, "+ Restricted zone"),
+    ];
   }
 
   served(e: any): Set<number> {

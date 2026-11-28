@@ -1,0 +1,13 @@
+name: Tower B - morning with deliveries
+description: Morning arrivals through the sky lobby, plus deliveries from the loading dock (floor -1).
+time_window: { from: "07:30", to: "10:00" }
+seed: 20261128
+replications: 20
+score_profile: comfort_first
+traffic: { model: population, wing_choice: equal }
+freight:
+  per_hour: 6
+  from: "-1"
+  to: population
+  size: { dist: uniform, from: 4, to: 8 }
+  stay: { dist: exponential, mean: "00:15" }

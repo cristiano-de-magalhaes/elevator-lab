@@ -53,6 +53,15 @@ class Car:
     def id(self) -> str:
         return self.spec.id
 
+    @property
+    def load(self) -> int:
+        """Places taken (a person = 1, a freight load = its size)."""
+        return sum(p.size for p in self.passengers)
+
+    @property
+    def has_freight(self) -> bool:
+        return any(p.kind == "freight" for p in self.passengers)
+
     def stops(self) -> list[int]:
         return sorted(self.cabin_stops | self.assigned_stops | self.keypad_stops)
 
@@ -105,7 +114,7 @@ class Car:
         self.at_floor = None
         self.starts += 1
         if self.passengers:
-            self.load_samples.append(len(self.passengers) / self.spec.capacity)
+            self.load_samples.append(self.load / self.spec.capacity)
         self.activate_deferred()
 
     def has_deferred(self) -> bool:

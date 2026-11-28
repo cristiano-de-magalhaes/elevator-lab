@@ -239,3 +239,24 @@ def leaderboard(batches_json, score_profile=None) -> str:
         return _ok(board=_leaderboard(batches, prof))
     except Exception as e:
         return _fail(e)
+
+
+def sweep_points(building_src, scenario_src, vary_json) -> str:
+    """Every combination of a sweep's values, as {values, label, building, scenario} (checked)."""
+    try:
+        from .sweep import expand, public_vary
+        vary = _data(vary_json)
+        points = expand(_data(building_src), _data(scenario_src), vary)
+        return _ok(points=points, vary=public_vary(vary))
+    except Exception as e:
+        return _fail(e)
+
+
+def sweep_table(result_json, score_profile=None) -> str:
+    """Rows (point x algorithm) of a sweep result, re-scored with any profile."""
+    try:
+        from .sweep import sweep_table as table
+        return _ok(rows=table(_data(result_json), _score_profile(score_profile) if score_profile else None))
+    except Exception as e:
+        return _fail(e)
+

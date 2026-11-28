@@ -83,9 +83,12 @@ export async function renderLive(root: HTMLElement, params: URLSearchParams) {
   const L = player.layout;
   const view = new BuildingView(L);
   const firstKeypad = L.wings.findIndex((w) => w.start_mode !== "up_down");
-  view.selected = { wing: Math.max(0, firstKeypad), floor: L.lobby_floors[0] ?? L.lowest };
+  const selWing = L.wings[Math.max(0, firstKeypad)];
+  const wingFloors = selWing.cars.flatMap((c: any) => c.served as number[]);
+  const lobby = L.lobby_floors.find((f: number) => wingFloors.includes(f));
+  view.selected = { wing: Math.max(0, firstKeypad), floor: lobby ?? (wingFloors.length ? Math.min(...wingFloors) : L.lowest) };
   stage.replaceChildren(h("div", { class: "canvas-wrap" }, view.canvas),
-    h("p", { class: "small muted" }, "Car: number = people inside (fill = how full), ▲▼ = direction, gap = doors open, OUT = out of service. ",
+    h("p", { class: "small muted" }, "Car: number = people inside (fill = how full), ▲▼ = direction, gap = doors open, ▣ = carrying freight, OUT = out of service. ",
       "Hall: ▲/▼ people waiting to go up/down (orange with seconds = waiting longer than ", `${L.long_wait_s} s), ⌨ typing. Click a hall to see its keypad.`));
   const fit = () => view.resize(stage.clientWidth, Math.max(320, window.innerHeight - 230));
   fit();

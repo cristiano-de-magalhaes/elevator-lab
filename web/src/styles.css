@@ -13,6 +13,11 @@
   --accent-soft: #e3eefc;
   --on-accent: #ffffff;
   --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --series-5: #e87ba4;
+  --series-6: #008300;
   --grid: #e7e6e2;
   --good: #0ca30c;
   --good-ink: #006300;
@@ -43,6 +48,11 @@
     --accent-soft: #1b2d45;
     --on-accent: #ffffff;
     --series-1: #3987e5;
+    --series-2: #d95926;
+    --series-3: #199e70;
+    --series-4: #c98500;
+    --series-5: #d55181;
+    --series-6: #0ca30c;
     --grid: #2b2b28;
     --good-ink: #5fd35f;
     --warning-ink: #fab219;
@@ -66,6 +76,11 @@
   --accent-ink: #86b6ef;
   --accent-soft: #1b2d45;
   --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-5: #d55181;
+  --series-6: #0ca30c;
   --grid: #2b2b28;
   --good-ink: #5fd35f;
   --warning-ink: #fab219;
@@ -214,6 +229,14 @@ tr.selected td { background: var(--accent-soft); }
 .chart .ci { stroke: var(--series-1); stroke-width: 2; }
 .chart .mean { fill: var(--series-1); stroke: var(--surface); stroke-width: 2; }
 .chart .hit { fill: transparent; cursor: pointer; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 8px; font-size: 12px; color: var(--text-2); }
+.legend .key { display: inline-flex; align-items: center; gap: 6px; }
+.legend .sw { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.multiples { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.multiples.one { grid-template-columns: 1fr; }
+.multiples h4 { margin: 0 0 2px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.chart .crosshair { stroke: var(--border-strong); stroke-width: 1; }
+.tooltip .sw { width: 10px; height: 3px; border-radius: 2px; display: inline-block; margin-right: 6px; vertical-align: middle; }
 .tooltip { position: fixed; pointer-events: none; background: var(--text); color: var(--surface); padding: 6px 8px; border-radius: 6px; font-size: 12px; z-index: 50; white-space: nowrap; }
 
 details summary { cursor: pointer; color: var(--text-2); }

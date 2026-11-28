@@ -95,7 +95,7 @@ class LiveSession:
     def frame(self) -> dict:
         sim = self.sim
         cars = [[round(c.position_floors, 3), len(c.passengers), STATE_CODES[c.state], c.travel_dir, c.announced,
-                 c.target, len(c.cabin_stops) + len(c.assigned_stops) + len(c.keypad_stops)]
+                 c.target, len(c.cabin_stops) + len(c.assigned_stops) + len(c.keypad_stops), 1 if c.has_freight else 0]
                 for c in sim.cars.values()]
         halls = []
         for (wing, floor), lst in sim.waiting.items():

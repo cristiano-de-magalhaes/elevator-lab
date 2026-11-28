@@ -38,6 +38,20 @@ class Passenger:
     start_floor: int = 0        # where the trip began (origin changes if evicted from a broken car)
     leader_id: int | None = None  # keypad group member who lets this passenger's leader type
     evictions: int = 0          # times their car broke down with them inside
+    size: int = 1               # places taken in a car (a person = 1, a freight load more)
+    final_destination: int | None = None   # trip with transfers: where they finally go
+    legs: list = field(default_factory=list)  # later legs still to ride: [(to floor, wing), ...]
+    transfers: int = 0          # elevator changes made
+    leg_start: float | None = None         # second leg: reached the next hall at this time
+    extra_wait: float = 0.0     # waiting on later legs (added to the first wait)
+
+    @property
+    def is_freight(self) -> bool:
+        return self.kind == "freight"
+
+    @property
+    def what(self) -> str:
+        return "freight" if self.kind == "freight" else "people"
 
     @property
     def direction(self) -> int:

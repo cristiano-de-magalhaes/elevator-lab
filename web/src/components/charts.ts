@@ -2,7 +2,7 @@
 import { fmt, h, s } from "../dom";
 
 let tip: HTMLElement | null = null;
-function showTip(ev: PointerEvent | MouseEvent, lines: string[]) {
+export function showTip(ev: PointerEvent | MouseEvent, lines: (string | Node)[]) {
   tip ??= document.body.appendChild(h("div", { class: "tooltip", role: "status" }));
   tip.replaceChildren(...lines.map((l, i) => h("div", { style: i ? "" : "font-weight:600" }, l)));
   const x = Math.min(ev.clientX + 12, window.innerWidth - tip.offsetWidth - 8);
@@ -10,17 +10,17 @@ function showTip(ev: PointerEvent | MouseEvent, lines: string[]) {
   tip.style.top = `${ev.clientY + 14}px`;
   tip.style.display = "block";
 }
-function hideTip() {
+export function hideTip() {
   if (tip) tip.style.display = "none";
 }
 
-function niceTicks(lo: number, hi: number, count = 5): number[] {
+export function niceTicks(lo: number, hi: number, count = 5): number[] {
   const span = hi - lo || 1;
   const raw = span / count;
   const mag = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((x) => x >= raw)!;
   const out = [];
-  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(Math.round(v * 1e6) / 1e6);
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(Math.round(v * 1e6) / 1e6 || 0);
   return out;
 }
 

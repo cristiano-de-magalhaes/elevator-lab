@@ -3,9 +3,11 @@
 Simulate buildings with elevators, stress them with reproducible Monte Carlo traffic, and compare
 dispatch algorithms written in Python. Design: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**Status: phase 5 — leaderboards.** Build buildings, write and version algorithms, run Monte Carlo
-batches, watch and steer any simulated day, and rank algorithm versions on named scenarios, all in
-the browser (the Python engine runs there through Pyodide), plus the same engine on the command line.
+**Status: phase 7 — all roadmap phases done.** Build buildings (with sky lobbies, badge-only floors
+and freight elevators), write and version algorithms, run Monte Carlo batches and parameter sweeps,
+watch and steer any simulated day, rank algorithm versions on named scenarios and share everything
+through this repository. It all runs in the browser (the Python engine runs there through Pyodide),
+and the same engine runs on the command line.
 
 ## Web app
 
@@ -24,11 +26,16 @@ Then open http://localhost:5173. `npm run build` makes the static site in `web/d
   [Sharing](#sharing-the-repository-is-the-database)).
 - **Building editor:** floors, wings, elevators; a served-floors matrix you click or drag; a floor
   table where you select floors (shift-click for a range) and set usage profile and population in
-  one go; a YAML tab for keypads, special codes, defaults and inline profiles. Checked live by the
-  Python engine.
+  one go; sky lobbies (transfer floors), restricted floors and what each elevator carries
+  (passengers, freight or both); a YAML tab for keypads, special codes, defaults and inline
+  profiles. Checked live by the Python engine.
 - **Run:** pick a building, a scenario and one or more algorithms, the number of days and workers.
   One algorithm gives a batch result; several give a ranked, paired comparison. Results are
   saved and identical to `elevlab batch` / `elevlab compare` on the same inputs (same run id).
+- **Sweep:** change one or more settings (cars per wing, capacity, speed, stress, …) over a list of
+  values and run every combination with one or more algorithms. The result is a chart per
+  combination (score or a metric vs the first setting, one line per algorithm with its 95 %
+  interval) and a table; re-score it with any profile. Same numbers as `elevlab sweep`.
 - **Algorithms, versions:** a code editor with Python highlighting, upload/download, and a version
   history with diffs. Every save is a new version; results name the exact version they ran.
 - **Leaderboard:** one board per scenario on a building (with its seed). Every algorithm version run
@@ -75,6 +82,7 @@ Other commands and options:
 .venv/bin/elevlab leaderboard shared/results/*.json                              # rank published results
 .venv/bin/elevlab inbox                                         # unpack bundles from inbox/ into shared/
 .venv/bin/elevlab bench --dry-run                               # which official benchmarks still need to run
+.venv/bin/elevlab sweep sweeps/tower_a_cars.yaml -n 10 --json sweep.json   # parameter sweep (below)
 ```
 
 ```bash
@@ -92,7 +100,8 @@ Other commands and options:
 | `algorithms/` | baseline algorithms: `nearest_car.py`, `round_robin.py` |
 | `web/` | the web app (Vite + plain TypeScript); `web/src/engine/` runs the engine in Web Workers |
 | `scripts/bundle_engine.py` | zips the engine and the library for the web app (run by `npm run dev/build`) |
-| `examples/` | buildings (`tower_a.yaml`, `small_office.yaml`) and scenarios |
+| `examples/` | buildings (`tower_a.yaml`, `tower_b.yaml`, `small_office.yaml`) and scenarios |
+| `sweeps/` | example parameter sweeps for `elevlab sweep` |
 | `shared/` | what people published: buildings, scenarios, algorithms, score profiles, results |
 | `inbox/` | drop zone for bundles to publish (unpacked by the library workflow) |
 | `benchmarks.yaml` | official benchmarks, run by GitHub Actions for every library algorithm |
@@ -105,6 +114,50 @@ Example scenarios:
 | `workday_lunch.yaml` | population | 11:30–14:00, lunch groups to lobby/restaurant |
 | `full_day.yaml` | population | 06:00–21:00, 10 days |
 | `morning_peak.yaml`, `quick_test.yaml` | rates | Phase 1 model: fixed arrival rates |
+| `tower_b_morning.yaml` | population | Tower B (sky lobby, badge-only top floors, freight elevator), 07:30–10:00 with deliveries |
+
+## Building features
+
+All optional; a building without them behaves exactly as before (same results).
+
+```yaml
+transfer_floors: "0,20"      # sky lobbies: trips no single elevator can make change elevators here
+transfer_walk_s: 15          # walk between elevators (default 20 s); waiting counts on every leg
+restricted_floors:           # badge-only floors
+  - floors: "39..40"
+    access: "39..40"         # who may go there (home floors); default: the zone's own floors
+    elevators: [H3, F1]      # only these stop there (default: any)
+    visitors: false          # default true
+wings:
+  - id: F
+    elevators:
+      - { id: F1, use: freight, capacity: 20, freight_load_s: 25 }   # passengers | freight | both
+```
+
+Freight comes from the scenario: `freight: { per_hour: 6, from: "-1", to: population, size: {dist:
+uniform, from: 4, to: 8} }`. A load takes `size` places and always rides alone; its waiting time is
+reported apart (`freight_wait_avg`, …) and doesn't change the people metrics. Freight has its own
+random stream, so adding it never changes who travels.
+
+## Parameter sweeps
+
+```yaml
+name: How many cars, how big?
+building: examples/tower_a.yaml
+scenario: examples/workday_morning.yaml
+algorithms: [algorithms/nearest_car.py, algorithms/round_robin.py]
+replications: 10                                  # days per point
+vary:                                             # every combination is a point (max 200)
+  - set: building.wings[A].elevator_count         # adds copies of the wing's last elevator
+    values: [3, 4, 5]
+  - set: building.wings[A].elevators[*].capacity  # [id], [0] or [*] pick list items
+    label: capacity
+    values: [10, 13, 16]
+```
+
+Paths start with `building.` or `scenario.` (e.g. `scenario.stress_multiplier`,
+`building.elevators[A3].speed_mps`). Every point uses the same seed, so when only elevators
+change, the points are compared on the very same simulated days.
 
 ## Sharing: the repository is the database
 

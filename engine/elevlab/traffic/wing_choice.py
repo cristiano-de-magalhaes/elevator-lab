@@ -15,7 +15,7 @@ class WingChooser:
     def __init__(self, building, rule="equal"):
         self.building = building
         self.rule = rule
-        self._cache: dict[tuple[int, int], list[tuple[str, float]]] = {}
+        self._cache: dict[tuple, list[tuple[str, float]]] = {}
 
     def _weight(self, wing, n_suitable: int) -> float:
         if self.rule == "by_elevators":
@@ -24,21 +24,21 @@ class WingChooser:
             return float(self.rule.get(wing.id, 1.0))
         return 1.0
 
-    def options(self, origin: int, destination: int) -> list[tuple[str, float]]:
-        key = (origin, destination)
+    def options(self, origin: int, destination: int, what: str = "people") -> list[tuple[str, float]]:
+        key = (origin, destination, what)
         if key not in self._cache:
             opts = []
             for w in self.building.wings:
-                n = sum(1 for e in w.elevators if e.serves(origin) and e.serves(destination))
+                n = sum(1 for e in w.elevators if e.carries(what) and e.serves(origin) and e.serves(destination))
                 weight = self._weight(w, n) if n else 0.0
                 if weight > 0:
                     opts.append((w.id, weight))
             self._cache[key] = opts
         return self._cache[key]
 
-    def choose(self, origin: int, destination: int, rng) -> str | None:
+    def choose(self, origin: int, destination: int, rng, what: str = "people") -> str | None:
         u = float(rng.random())  # always draw, so the random stream stays aligned
-        opts = self.options(origin, destination)
+        opts = self.options(origin, destination, what)
         if not opts:
             return None
         total = sum(n for _, n in opts)

@@ -32,6 +32,8 @@ SCORABLE = (
     "empty_door_cycles", "unserved", "unserved_waiting", "unserved_riding", "stranded", "evictions",
     "keypad_keys_pressed", "keypad_cancels", "keypad_invalid_entries", "keypad_reassignments",
     "rejected_commands", "rejected_assignments", "served", "passengers", "unroutable_trips",
+    "transfers", "transfer_trips", "transfer_ttd_avg", "freight_trips", "freight_wait_avg", "freight_wait_p95",
+    "freight_undelivered",
 )
 
 

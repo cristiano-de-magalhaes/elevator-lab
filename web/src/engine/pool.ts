@@ -83,9 +83,23 @@ export interface BatchProgress {
   workersReady: number;
 }
 
+/** Workers kept alive across several batches (a sweep runs many), so Python boots only once each. */
+export class WorkerPool {
+  readonly workers: EngineWorker[];
+  constructor(n: number) {
+    this.workers = Array.from({ length: Math.max(1, n) }, () => new EngineWorker());
+  }
+  terminate() {
+    this.workers.forEach((w) => w.terminate());
+  }
+}
+
 export class BatchRunner {
   private workers: EngineWorker[] = [];
   private cancelled = false;
+
+  /** With a pool, its workers are used and left running; without one, workers are made and closed per batch. */
+  constructor(private pool?: WorkerPool) {}
 
   cancel() {
     this.cancelled = true;
@@ -96,7 +110,7 @@ export class BatchRunner {
     const t0 = performance.now();
     const n = req.replications;
     const size = Math.max(1, Math.min(req.workers, n));
-    this.workers = Array.from({ length: size }, () => new EngineWorker());
+    this.workers = this.pool ? this.pool.workers.slice(0, size) : Array.from({ length: size }, () => new EngineWorker());
     let ready = 0;
     const results: any[] = [];
     let next = 0;
@@ -117,7 +131,7 @@ export class BatchRunner {
     try {
       await Promise.all(this.workers.map(loop));
     } finally {
-      this.workers.forEach((w) => w.terminate());
+      if (!this.pool) this.workers.forEach((w) => w.terminate());
     }
     if (this.cancelled) throw new EngineError("cancelled");
     const first = results[0];

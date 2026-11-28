@@ -183,7 +183,7 @@ export class BuildingView {
         ctx.strokeRect(x + 0.5, HEAD_H + 0.5, CAR_W - 1, (L.highest - L.lowest + 1) * r);
         const cf = frame?.c[L.wings.slice(0, wi).reduce((a, w) => a + w.cars.length, 0) + ci];
         if (!cf) return;
-        const [pos, load, state, dir, announced, target] = cf;
+        const [pos, load, state, dir, announced, target, , freight] = cf;
         if (target !== null && state === STATE.MOVING) {
           ctx.fillStyle = c.accent;
           ctx.beginPath();
@@ -195,7 +195,7 @@ export class BuildingView {
         const open = state === STATE.OPEN || state === STATE.OPENING;
         ctx.fillStyle = c.surface;
         ctx.fillRect(cx, top, cw, ch);
-        const frac = Math.min(1, load / car.capacity);
+        const frac = freight ? 1 : Math.min(1, load / car.capacity);     // freight rides alone and fills the car
         if (frac > 0) {
           ctx.fillStyle = c.series;
           ctx.fillRect(cx, top + ch * (1 - frac), cw, ch * frac);
@@ -220,7 +220,7 @@ export class BuildingView {
         ctx.font = font(Math.min(11, ch - 2), 700);
         ctx.fillStyle = out ? c.criticalInk : frac > 0.55 ? "#ffffff" : c.text;
         const arrow = (state === STATE.MOVING ? dir : announced) > 0 ? "▲" : (state === STATE.MOVING ? dir : announced) < 0 ? "▼" : "";
-        ctx.fillText(out ? "OUT" : `${arrow}${load}`, cx + cw / 2, cy + 0.5);
+        ctx.fillText(out ? "OUT" : freight ? `${arrow}▣` : `${arrow}${load}`, cx + cw / 2, cy + 0.5);
       });
     });
   }

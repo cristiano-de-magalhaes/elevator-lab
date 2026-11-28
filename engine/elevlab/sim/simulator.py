@@ -80,9 +80,10 @@ class Simulator:
         # Replication i of master seed S is always the same day, whatever the number of
         # replications. Independent streams: traffic, keypad, wing choice, algorithm, events, runtime.
         root = np.random.SeedSequence(self.seed, spawn_key=(self.replication,))
-        s_traffic, s_keypad, s_wing, s_algo, s_events, s_runtime = root.spawn(6)
+        # (a 7th stream, freight, was added in phase 7: spawn(7) leaves the first six unchanged)
+        s_traffic, s_keypad, s_wing, s_algo, s_events, s_runtime, s_freight = root.spawn(7)
         self.trips, self.unroutable, self.traffic_info = generate_trips(
-            building, scenario, s_traffic, s_keypad, s_wing, profiles)
+            building, scenario, s_traffic, s_keypad, s_wing, profiles, freight_seed=s_freight)
         self.algo_rng = np.random.Generator(np.random.PCG64(s_algo))
         self.runtime_rng = np.random.Generator(np.random.PCG64(s_runtime))
         self.service_events = generate_service_events(
@@ -215,7 +216,7 @@ class Simulator:
 
     def destination_call(self, p: Passenger) -> DestinationCall:
         return DestinationCall(p.id, p.wing, p.origin, p.destination, p.direction, p.call_t,
-                               p.code, dict(p.flags), p.assigned_car)
+                               p.code, dict(p.flags), p.assigned_car, p.is_freight, p.size)
 
     # ------------------------------------------------------------------ controller plumbing
     def _call(self, hook: str, *args):
@@ -309,10 +310,18 @@ class Simulator:
             wing = self.building.wing(trip.wing)
             mode = passenger_mode(self.call_modes[trip.wing], trip.origin, wing.keypad_floors)
             p = Passenger(id=len(self.passengers), spawn_t=trip.t, origin=trip.origin,
-                          destination=trip.destination, wing=trip.wing, mode=mode,
-                          key_factor=trip.key_factor, kind=trip.kind, start_floor=trip.origin)
+                          destination=trip.via[0] if trip.via else trip.destination,
+                          wing=trip.wing, mode=mode, key_factor=trip.key_factor, kind=trip.kind,
+                          start_floor=trip.origin, size=trip.size)
+            extra = {}
+            if trip.via:
+                p.final_destination = trip.destination
+                p.legs = list(zip(trip.via[1:] + (trip.destination,), trip.wings_after))
+                extra["final"] = trip.destination
+            if trip.kind == "freight":
+                extra.update(freight=True, size=trip.size)
             self.passengers.append(p)
-            self.rec.emit(trip.t, "spawn", p=p.id, origin=p.origin, dest=p.destination, wing=p.wing, mode=mode)
+            self.rec.emit(trip.t, "spawn", p=p.id, origin=p.origin, dest=p.destination, wing=p.wing, mode=mode, **extra)
             if trip.group >= 0 and trip.leader:
                 self.group_leader[trip.group] = p.id
             leader_id = self.group_leader.get(trip.group) if trip.follows else None
@@ -322,7 +331,7 @@ class Simulator:
                 continue
             if mode == KEYPAD:
                 entry = (kp.keys_for_code(trip.special_code, trip.destination) if trip.special_code
-                         else kp.keys_for_floor(trip.destination))
+                         else kp.keys_for_floor(p.destination))
                 p.keys = ([trip.typo_key, kp.CANCEL] if trip.typo else []) + entry + [kp.CONFIRM]
                 due = trip.t + self._typing_time(p, p.keys)
             else:
@@ -349,15 +358,16 @@ class Simulator:
                 self.rec.emit(t, "assign", p=q.id, car=q.assigned_car, code=q.code)
             self.waiting.setdefault((q.wing, q.origin), []).append(q)
 
-    def _wing_works(self, wing: str, o: int, d: int) -> bool:
-        return any(c.in_service and c.spec.serves(o) and c.spec.serves(d) for c in self.wing_cars[wing])
+    def _wing_works(self, wing: str, o: int, d: int, what: str = "people") -> bool:
+        return any(c.in_service and c.spec.carries(what) and c.spec.serves(o) and c.spec.serves(d)
+                   for c in self.wing_cars[wing])
 
     def _ensure_working_wing(self, p: Passenger, t: float) -> bool:
         """If no car of p's wing can take them right now (breakdown), walk to a wing that can.
         Returns False when p must type/press again at the new wing first."""
-        if self._wing_works(p.wing, p.origin, p.destination):
+        if self._wing_works(p.wing, p.origin, p.destination, p.what):
             return True
-        options = [w.id for w in self.building.wings if self._wing_works(w.id, p.origin, p.destination)]
+        options = [w.id for w in self.building.wings if self._wing_works(w.id, p.origin, p.destination, p.what)]
         if not options:
             return True                         # nothing works: wait here for a repair
         p.wing = options[int(self.runtime_rng.integers(len(options)))]
@@ -420,7 +430,7 @@ class Simulator:
             dest = None if dest is None else int(dest)
         except (TypeError, ValueError):
             dest = None
-        if dest is None or dest != p.destination or not wing.connects(p.origin, dest):
+        if dest is None or dest != p.destination or not wing.connects(p.origin, dest, p.what):
             p.invalid_entries += 1
             self.stats["invalid_entries"] += 1
             self.rec.emit(t, "invalid_entry", p=p.id, entry=entry.kind, code=code)
@@ -437,7 +447,7 @@ class Simulator:
 
     def _assign(self, p: Passenger, t: float):
         feasible = [c for c in self.wing_cars[p.wing]
-                    if c.in_service and c.spec.serves(p.origin) and c.spec.serves(p.destination)]
+                    if c.in_service and c.spec.carries(p.what) and c.spec.serves(p.origin) and c.spec.serves(p.destination)]
         if not feasible:                    # every suitable car is out of service: wait for a repair
             p.assigned_car = None
             self.rec.emit(t, "unassigned", p=p.id, wing=p.wing)
@@ -456,7 +466,7 @@ class Simulator:
 
     def _could_board_here(self, car: Car, f: int) -> bool:
         """Would reopening at f (the floor the car is standing at) let anyone board?"""
-        if len(car.passengers) >= car.spec.capacity:
+        if car.load >= car.spec.capacity or car.has_freight:
             return False
         if car.passengers:
             dirs = [sign(p.destination - f) for p in car.passengers]
@@ -464,23 +474,32 @@ class Simulator:
         else:
             d = self._decide_direction(car, f)
         return d != 0 and any(
-            p.direction == d and (p.assigned_car == car.id if p.mode == KEYPAD else car.spec.serves(p.destination))
+            p.direction == d and self._matches_car(car, p) and self._fits(car, p)
             for p in self.waiting.get((car.spec.wing, f), ())
         )
 
     def eligible_cars_for_call(self, wing: str, floor: int, direction: int) -> tuple:
         """Cars that could take at least one person behind this up/down button (zone-aware)."""
-        dests = {p.destination for p in self.waiting.get((wing, floor), ())
+        dests = {(p.destination, p.what) for p in self.waiting.get((wing, floor), ())
                  if p.mode == UP_DOWN and p.direction == direction}
         return tuple(c.id for c in self.wing_cars[wing]
-                     if c.in_service and c.spec.serves(floor) and any(c.spec.serves(d) for d in dests))
+                     if c.in_service and c.spec.serves(floor) and any(c.spec.carries(w) and c.spec.serves(d) for d, w in dests))
 
-    def _eligible(self, car: Car, p: Passenger) -> bool:
-        if p.direction != car.announced:
-            return False
+    def _matches_car(self, car: Car, p: Passenger) -> bool:
+        """This car is one p would take (ignoring direction and room)."""
         if p.mode == KEYPAD:
             return p.assigned_car == car.id
-        return car.spec.serves(p.destination)
+        return car.spec.carries(p.what) and car.spec.serves(p.destination)
+
+    def _fits(self, car: Car, p: Passenger) -> bool:
+        """Room for p now? Freight rides alone; nobody joins a car carrying freight."""
+        if p.is_freight:
+            return not car.passengers
+        return not car.has_freight and car.load + p.size <= car.spec.capacity
+
+    def _eligible(self, car: Car, p: Passenger) -> bool:
+        """Would board this car going this way if there were room."""
+        return p.direction == car.announced and self._matches_car(car, p)
 
     # ------------------------------------------------------------------ cars
     def _step_car(self, car: Car, t: float):
@@ -569,7 +588,7 @@ class Simulator:
         if last and any(sign(s - f) == last for s in others):
             return last
         cands = [p.direction for p in self.waiting.get((car.spec.wing, f), ())
-                 if (p.assigned_car == car.id if p.mode == KEYPAD else car.spec.serves(p.destination))]
+                 if self._matches_car(car, p)]
         if cands:
             return last if last != 0 and last in cands else cands[0]
         if others:
@@ -589,10 +608,10 @@ class Simulator:
                 if key in self.hall_calls:
                     del self.hall_calls[key]
                     self.rec.emit(t, "hall_call_answered", wing=key[0], floor=f, dir=key[2], car=car.id)
-        if car.announced == 0 or len(car.passengers) >= car.spec.capacity:
+        if car.announced == 0 or car.load >= car.spec.capacity or car.has_freight:
             return None
         for p in self.waiting.get((car.spec.wing, f), ()):
-            if self._eligible(car, p):
+            if self._eligible(car, p) and self._fits(car, p):
                 return ("board", p)
         return None
 
@@ -608,9 +627,8 @@ class Simulator:
             return
         car.dwell = 0.0
         car.transfer_acc += self.dt
-        bps = car.spec.boarding_s_per_person
-        while action is not None and car.transfer_acc >= bps - EPS:
-            car.transfer_acc -= bps
+        while action is not None and car.transfer_acc >= self._transfer_s(car, action[1]) - EPS:
+            car.transfer_acc -= self._transfer_s(car, action[1])
             car.cycle_transfers += 1
             kind, p = action
             if kind == "alight":
@@ -619,12 +637,18 @@ class Simulator:
                 self._board(car, p, t)
             action = self._next_transfer(car, t)
 
+    def _transfer_s(self, car: Car, p: Passenger) -> float:
+        return car.spec.freight_load_s if p.is_freight else car.spec.boarding_s_per_person
+
     def _board(self, car: Car, p: Passenger, t: float):
         lst = self.waiting[(p.wing, p.origin)]
         lst.remove(p)
         car.passengers.append(p)
-        if p.board_t is None:              # waiting time = until the FIRST boarding
+        if p.board_t is None:              # waiting time = until the FIRST boarding…
             p.board_t = t
+        elif p.leg_start is not None:      # …plus the wait for the next elevator after a transfer
+            p.extra_wait += t - p.leg_start
+            p.leg_start = None
         p.car, p.state = car.id, RIDING
         car.cabin_stops.add(p.destination)
         car.dirty = True
@@ -638,9 +662,31 @@ class Simulator:
 
     def _alight(self, car: Car, p: Passenger, t: float):
         car.passengers.remove(p)
-        p.arrive_t, p.state = t, DONE
         self.riding -= 1
         self.rec.emit(t, "alight", p=p.id, car=car.id, floor=p.destination)
+        if p.legs:
+            self._change_elevators(p, t)
+            return
+        p.arrive_t, p.state = t, DONE
+
+    def _change_elevators(self, p: Passenger, t: float):
+        """Sky lobby: walk to the second elevator's hall and call it."""
+        p.transfers += 1
+        nxt, wing = p.legs.pop(0)
+        p.origin, p.destination = p.destination, nxt
+        p.car, p.assigned_car, p.state = None, None, ARRIVING
+        if wing is not None:
+            p.wing = wing
+        p.mode = passenger_mode(self.call_modes[p.wing], p.origin, self.building.wing(p.wing).keypad_floors)
+        arrive = t + self.building.transfer_walk_s
+        p.leg_start = arrive
+        self.rec.emit(t, "transfer", p=p.id, floor=p.origin, wing=p.wing)
+        if p.mode == KEYPAD:
+            p.keys = kp.keys_for_floor(p.destination) + [kp.CONFIRM]
+            due = arrive + self._typing_time(p, p.keys)
+        else:
+            due = arrive + self.scenario.traffic.button_press_s
+        heapq.heappush(self.typing, (due, p.id))
 
     def _doors_closed(self, car: Car, t: float):
         f = car.at_floor
@@ -718,6 +764,10 @@ class Simulator:
             car.passengers.remove(p)
             self.riding -= 1
             if p.destination == f:
+                if p.legs:
+                    self.rec.emit(t, "alight", p=p.id, car=car.id, floor=f)
+                    self._change_elevators(p, t)
+                    continue
                 p.arrive_t, p.state = t, DONE
                 self.rec.emit(t, "alight", p=p.id, car=car.id, floor=f)
                 continue
@@ -730,9 +780,9 @@ class Simulator:
     def _restart_trip(self, p: Passenger, floor: int, t: float):
         """Passenger left a broken car at `floor`: walk to a wing that can take them and call again."""
         p.origin = floor
-        if not self._wing_works(p.wing, floor, p.destination):
-            working = [w.id for w in self.building.wings if self._wing_works(w.id, floor, p.destination)]
-            wing = self.wing_chooser.choose(floor, p.destination, self.runtime_rng)
+        if not self._wing_works(p.wing, floor, p.destination, p.what):
+            working = [w.id for w in self.building.wings if self._wing_works(w.id, floor, p.destination, p.what)]
+            wing = self.wing_chooser.choose(floor, p.destination, self.runtime_rng, p.what)
             if working and wing not in working:
                 wing = working[int(self.runtime_rng.integers(len(working)))]
             if wing is None:

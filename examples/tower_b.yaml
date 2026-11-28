@@ -1,0 +1,54 @@
+name: Tower B (sky lobby)
+description: >
+  40 floors in two zones. Shuttles run express from the lobby to the sky lobby (20); people going
+  above it change elevators there. A freight elevator serves every floor for deliveries, and the
+  two executive floors are reached only by elevator H3 (and freight), with a badge.
+floors: { lowest: -1, highest: 40 }
+floor_height_m: 3.6
+normal_capacity: 1870
+
+transfer_floors: "0,20"        # where people change elevators: the lobby and the sky lobby
+transfer_walk_s: 15
+
+restricted_floors:
+  - floors: "39..40"
+    access: "39..40"           # only people working there (badge readers)
+    elevators: [H3, F1]        # the other cars don't stop there
+    visitors: false
+
+wings:
+  - id: L
+    call_mode: up_down
+    elevators:
+      - { id: L1, capacity: 13, speed_mps: 2.5, served_floors: "-1..19" }
+      - { id: L2, capacity: 13, speed_mps: 2.5, served_floors: "-1..19" }
+      - { id: L3, capacity: 13, speed_mps: 2.5, served_floors: "-1..19" }
+      - { id: L4, capacity: 13, speed_mps: 2.5, served_floors: "-1..19" }
+  - id: S
+    call_mode: up_down
+    elevators:
+      - { id: S1, capacity: 20, speed_mps: 6.0, served_floors: "0,20" }
+      - { id: S2, capacity: 20, speed_mps: 6.0, served_floors: "0,20" }
+      - { id: S3, capacity: 20, speed_mps: 6.0, served_floors: "0,20" }
+  - id: H
+    call_mode: keypad
+    elevators:
+      - { id: H1, capacity: 13, speed_mps: 3.5, served_floors: "20..40", start_floor: 20 }
+      - { id: H2, capacity: 13, speed_mps: 3.5, served_floors: "20..40", start_floor: 20 }
+      - { id: H3, capacity: 13, speed_mps: 3.5, served_floors: "20..40", start_floor: 20 }
+      - { id: H4, capacity: 13, speed_mps: 3.5, served_floors: "20..38", start_floor: 20 }
+  - id: F
+    call_mode: up_down
+    elevators:
+      - { id: F1, use: freight, capacity: 20, speed_mps: 1.6, served_floors: all, start_floor: -1, freight_load_s: 25 }
+
+floor_groups:
+  - { floors: "-1",     profile: parking,    population: 0 }
+  - { floors: "0",      profile: lobby,      population: 10 }
+  - { floors: "1",      profile: restaurant, population: 30 }
+  - { floors: "2..19",  profile: office,     population: 50 }
+  - { floors: "20",     profile: lobby,      population: 0 }
+  - { floors: "21..38", profile: office,     population: 50 }
+  - { floors: "39..40", profile: office,     population: 15 }
+
+lobby_floors: "0"

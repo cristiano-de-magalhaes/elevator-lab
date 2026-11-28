@@ -24,8 +24,9 @@ from .util import load_yaml_file, parse_time, stable_hash
 SCENARIO_FIELDS = {
     "name", "description", "duration_s", "time_window", "drain_s", "tick_s", "seed", "replications",
     "long_wait_s", "stress_multiplier", "attendance_override", "call_mode_override", "traffic",
-    "keypad_behavior", "random_events", "score_profile", "fast_forward",
+    "keypad_behavior", "random_events", "score_profile", "fast_forward", "freight",
 }
+FREIGHT_FIELDS = {"per_hour", "from", "to", "size", "round_trip", "stay", "hours"}
 RATES_FIELDS = {"model", "per_min", "arrivals", "mix", "entrance_floors", "destination_weights",
                 "button_press_s", "wing_choice"}
 POPULATION_FIELDS = {"model", "button_press_s", "wing_choice"}
@@ -79,6 +80,17 @@ class EventSpec:
 
 
 @dataclass(frozen=True)
+class FreightSpec:
+    per_hour: float
+    docks: tuple[int, ...]           # () = lowest floor a freight elevator serves
+    targets: tuple[int, ...]         # () = weighted by population
+    size: Dist
+    round_trip: bool
+    stay: Dist
+    hours: tuple[float, float] | None
+
+
+@dataclass(frozen=True)
 class Scenario:
     name: str
     duration_s: float
@@ -99,6 +111,7 @@ class Scenario:
     config_hash: str
     source: dict
     days_hash: str = ""          # fingerprint of what shapes the simulated days (not name/replications/score)
+    freight: FreightSpec | None = None
 
     @property
     def model(self) -> str:
@@ -214,6 +227,38 @@ def _events(items, window_start) -> tuple[EventSpec, ...]:
     return tuple(out)
 
 
+def _floors(v, ctx) -> tuple[int, ...]:
+    """Floor list for scenario settings: "-1", -1, [0, 1], "2..5,7" (checked against the building later)."""
+    from .model.floors import parse_floor_set
+    return parse_floor_set(v, -1000, 1000, ctx)
+
+
+def _freight(f) -> FreightSpec | None:
+    if not f:
+        return None
+    _check(f, FREIGHT_FIELDS, "freight")
+    to = f.get("to", "population")
+    hours = None
+    if "hours" in f:
+        _check(f["hours"], {"from", "to"}, "freight.hours")
+        a, b = parse_time(f["hours"].get("from", "00:00"), "freight.hours.from"), parse_time(f["hours"].get("to", "24:00"), "freight.hours.to")
+        if b <= a:
+            raise ConfigError("freight.hours: 'to' must be after 'from'")
+        hours = (a, b)
+    rt = f.get("round_trip", True)
+    if not isinstance(rt, bool):
+        raise ConfigError("freight.round_trip: true or false")
+    return FreightSpec(
+        per_hour=_f(f, "per_hour", 4, "freight", 0),
+        docks=_floors(f["from"], "freight.from") if f.get("from") not in (None, "") else (),
+        targets=() if to == "population" else _floors(to, "freight.to"),
+        size=dist_from_spec(f.get("size", 6), "freight.size", time=False, minimum=1),
+        round_trip=rt,
+        stay=dist_from_spec(f.get("stay", {"dist": "exponential", "mean": "00:15"}), "freight.stay"),
+        hours=hours,
+    )
+
+
 def scenario_from_dict(data: dict) -> Scenario:
     if not isinstance(data, dict):
         raise ConfigError("scenario: expected a mapping")
@@ -305,6 +350,7 @@ def scenario_from_dict(data: dict) -> Scenario:
         config_hash=stable_hash(data),
         source=data,
         days_hash=stable_hash({k: v for k, v in data.items() if k not in NOT_DAY_SHAPING}),
+        freight=_freight(data.get("freight")),
     )
 
 

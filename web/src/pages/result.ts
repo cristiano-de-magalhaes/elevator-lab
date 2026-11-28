@@ -1,7 +1,9 @@
-import { h, icon } from "../dom";
+import { fmt, h, icon } from "../dom";
 import { editorEngine } from "../engine/pool";
 import { batchView, comparisonView, downloadResult } from "../components/results";
 import { sourceTag } from "../components/tags";
+import { hideTip } from "../components/charts";
+import { SWEEP_METRICS, sweepChart, sweepRows, sweepTable } from "../components/sweep-view";
 import { get, list } from "../storage/repo";
 
 export async function renderResult(root: HTMLElement, id: string) {
@@ -21,6 +23,7 @@ export async function renderResult(root: HTMLElement, id: string) {
     h("div", { class: "row" },
       h("button", { on: { click: () => downloadResult(item.name, d) } }, "Download JSON"),
       !item.library ? h("a", { class: "btn", href: `#/share?id=${encodeURIComponent(item.id)}` }, "Share") : null,
+      d.type === "sweep" ? h("a", { class: "btn", href: `#/sweep?building=${encodeURIComponent(d.building_id ?? "")}&scenario=${encodeURIComponent(d.scenario_id ?? "")}&algorithm=${encodeURIComponent(d.algorithm_ids?.[0] ?? "")}` }, "New sweep") :
       h("a", { class: "btn", href: `#/run?building=${encodeURIComponent(d.building_id ?? "")}&scenario=${encodeURIComponent(d.scenario_id ?? "")}&algorithm=${encodeURIComponent(d.algorithm_ids?.[0] ?? "")}` }, "Run again")));
   const replayFor = (algorithmId: string | undefined, b: any) => (replication: number) => {
     const q = new URLSearchParams({ building: d.building_id ?? "", scenario: d.scenario_id ?? "", algorithm: algorithmId ?? "",
@@ -44,8 +47,48 @@ export async function renderResult(root: HTMLElement, id: string) {
         batchView(d.batch)));
     return;
   }
-  // re-score with any score profile (nothing is re-simulated: every day's raw metrics are stored)
   const scores = await list("score");
+  if (d.type === "sweep") {
+    const sw = d.sweep;
+    let rows = sweepRows(sw);
+    let metric = "score";
+    const scoreSel = h("select", { "aria-label": "Score profile" }, scores.map((p) =>
+      h("option", { value: p.id, selected: p.library && p.id === `lib:score:${sw.score_profile}` }, `${p.name}${p.library ? "" : " (mine)"}`)));
+    const metricSel = h("select", { "aria-label": "Show" }, SWEEP_METRICS.map(([k, label]) => h("option", { value: k }, label)));
+    const chartBox = h("div"), tableBox = h("div");
+    const draw = () => {
+      hideTip();
+      chartBox.replaceChildren(sweepChart(sw, rows, metric));
+      tableBox.replaceChildren(sweepTable(sw, rows, metric));
+    };
+    metricSel.addEventListener("change", () => { metric = metricSel.value; draw(); });
+    scoreSel.addEventListener("change", async () => {
+      const sp = await get(scoreSel.value);
+      const spec = sp?.library ? sp.id.replace("lib:score:", "") : sp?.text;
+      try {
+        rows = (await editorEngine().call("sweep_table", JSON.stringify(sw), spec)).rows;
+        draw();
+      } catch (e: any) {
+        chartBox.prepend(h("div", { class: "msg error" }, icon("error"), e.message));
+      }
+    });
+    const nDays = sw.points.length * sw.algorithms.length * sw.replications;
+    root.replaceChildren(head,
+      h("div", { class: "row", style: "margin-bottom:12px;flex-wrap:wrap" }, h("label", { class: "row small" }, "Show", metricSel),
+        h("label", { class: "row small" }, "Score with", scoreSel),
+        h("span", { class: "small muted" }, "(re-scores the stored days; nothing is re-simulated)")),
+      h("section", { class: "card" },
+        h("h2", null, sw.algorithms.length === 1 ? `${sw.algorithms[0]} · ${sw.vary.map((v: any) => v.label).join(" × ")}` : `Sweep: ${sw.vary.map((v: any) => v.label).join(" × ")}`),
+        h("p", { class: "small muted" }, `${sw.building} · ${sw.scenario} · ${sw.points.length} points × ${sw.algorithms.length} algorithm(s) × ${sw.replications} days = `,
+          `${nDays.toLocaleString()} simulated days · seed ${sw.seed} · ${fmt(sw.wall_time_s, 0)} s`),
+        h("ul", { class: "small muted", style: "margin:0 0 10px;padding-left:18px" }, sw.vary.map((v: any) =>
+          h("li", null, h("b", null, v.label), ": ", h("code", null, v.set), ` = ${v.values.join(", ")}`))),
+        chartBox),
+      h("section", { class: "card" }, h("h2", null, "All points"), tableBox));
+    draw();
+    return;
+  }
+  // re-score with any score profile (nothing is re-simulated: every day's raw metrics are stored)
   const current = (d.type === "comparison" ? d.batches[0] : d.batch).score_profile;
   const scoreSel = h("select", { "aria-label": "Score profile" }, scores.map((s) =>
     h("option", { value: s.id, selected: s.library && s.id === `lib:score:${current}` }, `${s.name}${s.library ? "" : " (mine)"}`)));

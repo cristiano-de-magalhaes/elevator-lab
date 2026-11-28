@@ -178,9 +178,9 @@ served floor, etc.
 | Basements (negative floors) | 1 |
 | Express zones (elevators skipping floors) | 1 (via served floors) |
 | Out-of-service elevators — scheduled or random breakdowns | 2 |
-| Restricted floors (only some elevators/people) | 3 |
-| Transfer floors / sky lobbies (trip needs two elevators) | 4 |
-| Service/freight elevators with different capacity rules | 4 |
+| Restricted floors (only some elevators/people) | 7 ✅ |
+| Transfer floors / sky lobbies (trip needs two elevators) | 7 ✅ |
+| Service/freight elevators with different capacity rules | 7 ✅ |
 
 ---
 
@@ -442,7 +442,7 @@ interventions stores its event list.
 | 4 ✅ | Live mode + replay visualizer + keypad view + interventions | Watch and steer a run |
 | 5 ✅ | Algorithm editor/upload/versioning + compare/leaderboard + re-scoring | Two algorithms ranked on a named scenario |
 | 6 ✅ | Shared storage in the repository (inbox → shared/, official benchmarks by GitHub Actions) + export/import | Another person sees your scenario and scores |
-| 7 | Extras: restricted floors, sky lobbies, freight elevators, parameter sweeps | — |
+| 7 ✅ | Extras: restricted floors, sky lobbies, freight elevators, parameter sweeps | Tower B runs with transfers and freight; a sweep is charted in the browser and the CLI |
 
 ---
 
@@ -607,3 +607,40 @@ interventions stores its event list.
 - **Trust:** for a few people. Published algorithms run in GitHub Actions without write access, but
   a malicious one could still write fake results in its own job; only merge code you've read.
 
+## 20. Phase 7 notes (extras — as built)
+
+- **Nothing changes unless used:** every feature is opt-in, the engine version stays 0.5.0, and a
+  day without the new settings has the same event hash as before (pinned in `test_features.py`).
+  The day's seed now spawns 7 streams instead of 6; the first 6 are unchanged and the 7th is freight.
+- **Sky lobbies:** `transfer_floors` lists where people may change elevators. A trip no single
+  wing can take gets a route from a breadth-first search over elevators (fewest changes, then
+  shortest ride, then lowest floors), cached per (origin, destination, people/freight). The person
+  rides to the first transfer floor, walks `transfer_walk_s`, and calls again (keypad or buttons of
+  the next wing). Waiting time = first wait + the waits of later legs (`extra_wait`). Extra random
+  draws (the wing of each leg) happen only for these trips, so other trips keep their numbers.
+  Metrics: `transfer_trips`, `transfers`, `transfer_ttd_avg`. The building check uses the same
+  routes, so it only warns about floors that no chain of elevators connects.
+- **Restricted floors:** `restricted_floors` zones with `floors`, `access` (home floors allowed),
+  `elevators` (only these stop there: the floors are removed from every other elevator's served
+  floors) and `visitors`. The population model only draws destinations a person may visit; the
+  rates model drops forbidden trips (`restricted_blocked` in the traffic info).
+- **Freight:** elevators have `use: passengers | freight | both` and `freight_load_s`. The
+  scenario's `freight:` block draws deliveries (Poisson per hour × stress) from dock floors to
+  population-weighted or listed floors, optionally with a return trip. A load takes `size` places,
+  boards only an empty car and nobody joins it. The SDK sees `DestinationCall.freight/size`,
+  `CarView.use/has_freight`, and `load`/`free_space` in places; `feasible_cars` respects use.
+  People metrics exclude freight; freight gets its own (`freight_wait_avg`, `freight_undelivered`,
+  …), which score profiles may use.
+- **Sweeps:** `elevlab.sweep` sets values by path (`building.wings[A].elevators[*].capacity`,
+  `[id]`/`[n]`/`[*]`, `building.elevators[...]` for any wing, `elevator_count` to add/remove copies
+  of a wing's last elevator), expands the cartesian product (max 200 points), checks every point with
+  the engine, and runs a batch per point × algorithm. Result: `{type: "sweep", vary, points:
+  [{values, label, batches}]}`; the browser saves the same structure as a result. The web page
+  reuses one worker pool for all batches (`WorkerPool`), so Python boots once per worker. The result
+  view draws small multiples (one panel per combination of the other settings) with the validated
+  categorical palette (`--series-1..6`), a legend, direct labels, a hover crosshair and a table.
+  Sweeps don't appear on leaderboards.
+- **Example:** `examples/tower_b.yaml` (42 floors: low-rise wing to floor 19, shuttles 0↔20,
+  high-rise keypad wing from the sky lobby, badge-only 39–40, a freight car) with
+  `tower_b_morning.yaml`. Nearest car scores about 64, round robin about 42. It isn't an official
+  benchmark yet; add it to `benchmarks.yaml` to make one.

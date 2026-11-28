@@ -1,0 +1,10 @@
+# When does the building break down? More people than usual, two algorithms.
+name: Tower A - stress test
+building: examples/tower_a.yaml
+scenario: examples/workday_morning.yaml
+algorithms: [algorithms/nearest_car.py, algorithms/round_robin.py]
+replications: 10
+vary:
+  - set: scenario.stress_multiplier
+    label: stress
+    values: [0.8, 1.0, 1.2, 1.4, 1.6]

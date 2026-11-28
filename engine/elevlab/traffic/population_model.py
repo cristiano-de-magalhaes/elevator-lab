@@ -34,6 +34,12 @@ class Roles:
         self.population = {f: building.floors[f].population for f in building.floor_numbers if f in self.served}
 
     def _options(self, role, home, home_profile):
+        opts = self._all_options(role, home, home_profile)
+        if self.b.restricted:                      # badge readers: only floors this person may enter
+            opts = [(f, w) for f, w in opts if self.b.may_visit(f, home)]
+        return opts
+
+    def _all_options(self, role, home, home_profile):
         if isinstance(role, int):
             return [(role, 1.0)] if role in self.served and role != home else []
         if role == "lobby":
@@ -177,7 +183,7 @@ def population_raw_trips(building, scenario, profiles, rt):
                         busy.append((t, t + stay))
 
         V = P.visitors
-        if V and V.per_hour > 0:
+        if V and V.per_hour > 0 and building.may_visit(f, None):
             n = int(rt.poisson(V.per_hour * stress * (V.end - V.start) / 3600.0))
             for t in sorted(float(x) for x in rt.uniform(V.start, V.end, n)):
                 k = max(1, int(V.group_size.sample(rt)))

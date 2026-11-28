@@ -1,4 +1,4 @@
-"""Command line: run / batch / compare / leaderboard / bench / inbox / validate / profiles / keypad."""
+"""Command line: run / batch / compare / leaderboard / sweep / bench / inbox / validate / profiles / keypad."""
 
 from __future__ import annotations
 
@@ -75,6 +75,14 @@ def _print_result(r, building, scenario, show_floors: bool, score=None):
               f"special codes {m['keypad_special_codes']} | reassigned {m['keypad_reassignments']}")
     if m["breakdowns"]:
         print(f"Breakdowns    {m['breakdowns']} | people evicted {m['evictions']} | stranded {m['stranded']}")
+    if "transfer_trips" in m:
+        print(f"Transfers     {m['transfer_trips']:,} trips changed elevators ({m['transfers']:,} changes) | "
+              f"their time to dest avg {_fmt(m['transfer_ttd_avg'], ' s')} (waits include every leg)")
+    if "freight_trips" in m:
+        print(f"Freight       {m['freight_trips']} loads | delivered {m['freight_delivered']} | "
+              f"wait avg {_fmt(m['freight_wait_avg'], ' s')} | p95 {_fmt(m['freight_wait_p95'], ' s')}")
+    if info.get("restricted_blocked"):
+        print(f"Restricted    {info['restricted_blocked']} trips to badge-only floors were not made")
     print(f"Algorithm     rejected commands {m['rejected_commands']} | rejected assignments {m['rejected_assignments']}")
     print()
     print(f"{'wing':<8}{'mode':<10}{'passengers':>12}{'served':>9}{'wait avg':>11}")
@@ -158,7 +166,11 @@ BATCH_ROWS = [
     ("energy_m_per_passenger", "metres/passenger", " m", False), ("energy_starts", "starts", "", False),
     ("passengers", "passengers", "", False), ("unserved", "unserved", "", False),
     ("breakdowns", "breakdowns", "", False), ("stranded", "stranded", "", False),
+    ("transfer_trips", "trips with transfers", "", False), ("transfer_ttd_avg", "their time to dest", " s", False),
+    ("freight_trips", "freight loads", "", False), ("freight_wait_avg", "freight wait avg", " s", False),
+    ("freight_undelivered", "freight undelivered", "", False),
 ]
+NOT_LOWER_BETTER = {"passengers", "transfer_trips", "freight_trips"}
 
 
 def _ci(s, unit="", pct=False):
@@ -191,7 +203,7 @@ def _print_batch(b):
             continue
         lo = _fmt(m["min"], pct=pct) if pct else _fmt(m["min"])
         hi = _fmt(m["max"], pct=pct) if pct else _fmt(m["max"])
-        label = label if key == "passengers" else f"{label} ↓"
+        label = label if key in NOT_LOWER_BETTER else f"{label} ↓"
         print(f"{label:<26}{_ci(m, unit, pct):<32}{lo:>10}{hi:>10}")
 
 
@@ -296,6 +308,37 @@ def cmd_leaderboard(args) -> int:
             vs = "leader" if d is None else f"{d['mean']:+.1f} ({d['ci_low']:+.1f}..{d['ci_high']:+.1f})" + (" *" if d["significant"] else "")
             print(f"{i:<3}{r['algorithm'][:25]:<26}#{r['algorithm_hash'][:8]:<9}{r['days']:>6}{ci:>26}{vs:>28}")
         print()
+    return 0
+
+
+def cmd_sweep(args) -> int:
+    from .sweep import load_sweep, run_sweep, sweep_table
+    spec, base = load_sweep(args.spec)
+    if args.score_profile:
+        spec["score_profile"] = args.score_profile
+    def progress(done, total, label, algo):
+        if not args.quiet:
+            print(f"  [{done}/{total}] {label} · {algo}", file=sys.stderr)
+    r = run_sweep(spec, base, replications=args.replications, workers=args.workers, progress=progress)
+    if not args.quiet:
+        print(f"Sweep    : {r['name']} · {r['building']} · {r['scenario']} · seed {r['seed']} · "
+              f"{r['replications']} days per point · {r['wall_time_s']:.0f} s")
+        print(SCORE_NOTE)
+        print()
+        labels = [v["label"] for v in r["vary"]]
+        width = max(12, *(len(str(x)) + 2 for v in r["vary"] for x in v["values"]))
+        head = "".join(f"{lab[:width - 1]:<{width}}" for lab in labels)
+        print(f"{head}{'algorithm':<24}{'score ↑ (95% CI)':<26}{'wait avg ↓':>12}{'wait p95 ↓':>12}{'m/passenger ↓':>15}")
+        for row in sweep_table(r):
+            vals = "".join(f"{str(v):<{width}}" for v in row["values"])
+            ci = _ci(row["score"])
+            print(f"{vals}{row['algorithm'][:23]:<24}{ci:<26}{_fmt((row['wait_avg'] or {}).get('mean'), ' s'):>12}"
+                  f"{_fmt((row['wait_p95'] or {}).get('mean'), ' s'):>12}{_fmt((row['energy_m_per_passenger'] or {}).get('mean'), ' m'):>15}")
+    if args.json:
+        with open(args.json, "w", encoding="utf-8") as f:
+            json.dump(r, f, indent=1, sort_keys=True)
+        if not args.quiet:
+            print(f"\nresults written to {args.json}")
     return 0
 
 
@@ -431,6 +474,15 @@ def main(argv=None) -> int:
     p.add_argument("files", nargs="+")
     p.add_argument("--score-profile", help="re-score with this profile (built-in name or .yaml)")
     p.set_defaults(fn=cmd_leaderboard)
+
+    p = sub.add_parser("sweep", help="run a scenario while changing building/scenario settings (see sweeps/)")
+    p.add_argument("spec", help="sweep .yaml file")
+    p.add_argument("--replications", "-n", type=int, help="days per point (default: the sweep's)")
+    p.add_argument("--workers", "-j", type=int, help="parallel processes (default: all CPU cores)")
+    p.add_argument("--score-profile", help="built-in name or .yaml path")
+    p.add_argument("--json", help="write full results to this .json file")
+    p.add_argument("--quiet", action="store_true")
+    p.set_defaults(fn=cmd_sweep)
 
     p = sub.add_parser("bench", help="run the official benchmarks (benchmarks.yaml) that aren't published yet")
     p.add_argument("spec", nargs="?", default="benchmarks.yaml")

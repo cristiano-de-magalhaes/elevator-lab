@@ -8,6 +8,7 @@ import { renderLeaderboard } from "./pages/leaderboard";
 import { renderBuilding } from "./pages/building";
 import { renderHome } from "./pages/home";
 import { renderRun } from "./pages/run";
+import { renderSweep } from "./pages/sweep";
 import { renderLive } from "./pages/live";
 import { renderResult } from "./pages/result";
 import { renderShare } from "./pages/share";
@@ -17,6 +18,7 @@ const chip = h("span", { class: "engine-chip" }, h("span", { class: "dot busy" }
 const nav = h("nav", null,
   h("a", { href: "#/" }, "Library"),
   h("a", { href: "#/run" }, "Run"),
+  h("a", { href: "#/sweep" }, "Sweep"),
   h("a", { href: "#/live" }, "Live"),
   h("a", { href: "#/leaderboard" }, "Leaderboard"),
   h("a", { href: "#/share" }, "Share"),
@@ -62,6 +64,7 @@ async function route() {
     else if (page === "score") await renderScore(main, id);
     else if (page === "leaderboard") await renderLeaderboard(main, id, new URLSearchParams(query));
     else if (page === "run") await renderRun(main, new URLSearchParams(query));
+    else if (page === "sweep") await renderSweep(main, new URLSearchParams(query));
     else if (page === "live") await renderLive(main, new URLSearchParams(query));
     else if (page === "result") await renderResult(main, id);
     else if (page === "share") await renderShare(main, new URLSearchParams(query));
